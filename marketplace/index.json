@@ -22,6 +22,18 @@
       },
       "versions": [
         {
+          "version": "1.0.1",
+          "publishTimestamp": 1796236866,
+          "engines": {
+            "dsh": "0.2.2-rc.1"
+          },
+          "source": {
+            "type": "git",
+            "url": "https://github.com/fxz729/dsh-paper-workbench",
+            "commit": "12084155b3432c06ace76ec944df47822349fc4d"
+          }
+        },
+        {
           "version": "1.0.0",
           "publishTimestamp": 1794333550,
           "engines": {

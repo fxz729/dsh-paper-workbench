@@ -76,3 +76,43 @@ html[data-reader-dock="true"] .dpr-ink-recovery{padding:5px 8px;gap:5px;overflow
 html[data-reader-dock="true"] .dpr-ink-recovery small{white-space:normal}
 html[data-reader-dock="true"] :is(#dock-reader-more,#dock-reader-native)>summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 @media(max-width:550px){html[data-reader-dock="true"] .dock-reader-navigation{grid-column:1 / -1}html[data-reader-dock="true"] #ink-actions{grid-column:1 / -1;grid-row:3;width:100%}html[data-reader-dock="true"] .dpr-ink-actions{justify-content:flex-start}html[data-reader-dock="true"] .dpr-ink-heading{min-height:24px}}
+
+/* Dock reader keeps the familiar disclosures and gives closed tools one rail. */
+html[data-reader-dock="true"] #bar {
+  display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; padding:3px 7px;
+  background:var(--reader-menu-panel,var(--panel)); border-color:var(--reader-menu-line,var(--border));
+}
+html[data-reader-dock="true"] .dock-reader-navigation { order:0; flex:0 0 auto; gap:8px; }
+html[data-reader-dock="true"] #ink-actions { order:1; flex:1 1 auto; width:auto; justify-content:flex-end; }
+html[data-reader-dock="true"] #dock-reader-more { order:2; flex:none; margin-left:auto; }
+html[data-reader-dock="true"] #dock-reader-more > summary { min-height:25px; padding:2px 7px; }
+html[data-reader-dock="true"] #dock-reader-more > .dock-reader-more-panel { top:calc(100% + 4px); }
+html[data-reader-dock="true"] #dock-reader-more #status {
+  display:block; flex:0 0 100%; grid-column:1/-1; line-height:1.4;
+  white-space:normal; overflow-wrap:anywhere; margin:4px 0;
+}
+html[data-reader-dock="true"] #zh-prog { order:3; flex:0 0 100%; max-width:none; }
+html[data-reader-dock="true"] .dock-tool-rail {
+  display:flex; flex:none; flex-wrap:wrap; align-items:flex-start; gap:1px 9px;
+  padding:1px 7px; background:var(--panel); border-bottom:1px solid var(--border);
+}
+html[data-reader-dock="true"] .dock-tool-rail #dpr-ink-controls,
+html[data-reader-dock="true"] .dock-tool-rail #reader-tools { min-width:0; max-width:100%; }
+html[data-reader-dock="true"] .dock-tool-rail #dpr-ink-controls:has(.dpr-ink-body:not([hidden])),
+html[data-reader-dock="true"] .dock-tool-rail #dpr-ink-controls:has(.dpr-ink-recovery),
+html[data-reader-dock="true"] .dock-tool-rail #reader-tools:has(#dock-reader-native[open]) { flex-basis:100%; }
+html[data-reader-dock="true"] .dock-tool-rail #reader-tools { padding:0!important; border:0; }
+html[data-reader-dock="true"] .dock-tool-rail .dpr-ink-toolbar { padding:0; border:0; }
+html[data-reader-dock="true"] .dock-tool-rail .dpr-ink-body { padding-bottom:3px; }
+html[data-reader-dock="true"] .dock-tool-rail .dpr-ink-toggle,
+html[data-reader-dock="true"] .dock-tool-rail #dock-reader-native > summary {
+  min-height:24px; line-height:22px; border:1px solid transparent; border-radius:5px;
+  padding:0 6px!important; background:transparent; color:var(--text-2); font-size:11px;
+}
+html[data-reader-dock="true"] .dock-tool-rail .dpr-ink-toggle:hover,
+html[data-reader-dock="true"] .dock-tool-rail #dock-reader-native > summary:hover {
+  background:var(--reader-menu-wash,var(--accent-soft)); border-color:var(--border); color:var(--text);
+}
+@media(max-width:460px){
+  html[data-reader-dock="true"] #ink-actions { justify-content:flex-start; }
+}

@@ -1,5 +1,11 @@
 # 变更记录
 
+## 1.0.1
+
+- 修复普通工作区侧栏全屏时 PDF 被宿主背景遮挡的问题。进入和退出全屏沿用当前阅读器，保留阅读页码。
+- 压缩文献标题栏和翻页缩放工具栏，将关闭的笔记和批注入口排在同一行。保留独立展开、折叠和保存操作，并记住笔记工具的折叠偏好。
+- 修复跳页高亮时漏记当前页的问题。重新打开 PDF 时恢复上次的页码和页内位置。
+
 ## 1.0.0
 
 DSH Paper Workbench 首版，包名为 `@fxz729/dsh-paper-workbench`。发布资产的上传与可安装状态见 [Releases](https://github.com/fxz729/dsh-paper-workbench/releases)，验证范围见[发布验证记录](<docs/release/verification.md>)。

@@ -17,7 +17,78 @@ async function run(){
   page=await context.newPage();page.setDefaultTimeout(12000);page.setDefaultNavigationTimeout(20000);page.on('pageerror',e=>report.pageErrors.push(String(e.message).slice(0,200)));
   await check('self-authored-three-page-PDF-and-production-reader',async()=>{
    await page.goto(fixture.origin+'/demo');const reader=page.frameLocator('#demo-reader');await reader.locator('#page-total').filter({hasText:'/ 3'}).waitFor();await reader.locator('#pdf-pages .page canvas').first().waitFor();await page.locator('[data-dpr-library-kind="paper"]').filter({hasText:'阅读工作流'}).waitFor();
-   assert.equal(await reader.locator('.dpr-ink-status').innerText(),'未启用','no private license is loaded or bypassed');assert.equal(await reader.locator('#pdf-pages .page').count(),3);await shot('workbench.png');return {pdfPages:3,productionTree:true,inkUnlicensed:true};
+   await reader.locator('#dock-reader-native > summary').click();
+   await reader.locator('.dpr-ink-status').filter({hasText:'未启用'}).waitFor();
+   await reader.locator('#dock-reader-native > summary').click();
+   assert.equal(await reader.locator('#pdf-pages .page').count(),3);await shot('workbench.png');return {pdfPages:3,productionTree:true,inkUnlicensed:true};
+  });
+  await check('dock-fullscreen-keeps-the-PDF-and-compact-controls',async()=>{
+   const dock=await context.newPage();
+   dock.setDefaultTimeout(6000); dock.on('pageerror',e=>report.pageErrors.push(String(e.message).slice(0,200)));
+   try{
+    await dock.goto(fixture.origin+'/demo');
+    const source=await fsp.readFile(path.join(root,'lib/client.js'),'utf8');
+    await dock.evaluate(({source,paperId})=>{
+     document.body.innerHTML='<section id="test-dock" data-sidebar-right-panel="dock"><div id="test-anchor"></div></section>';
+     const style=document.createElement('style');style.textContent='#test-dock{position:fixed;inset:45px 0 0 auto;width:min(550px,100vw);--dsh-dockkit-dock-layer:10;z-index:var(--dsh-dockkit-dock-layer);background:white}#test-dock[data-sidebar-right-panel=fullscreen]{width:80vw;--dsh-dockkit-dock-layer:40}#test-anchor{position:absolute;inset:28px 0 0}';document.head.append(style);
+     const sessionId='demo-workspace',id='test-tab',ref={paperId,topic:'研究资料',name:'阅读工作流'};
+     const create=Function(source.slice(source.indexOf('function createDprDockReading'),source.indexOf('function dprSessionPaper'))+';return createDprDockReading')();
+     const reading=create({mounted:{getSnapshot:()=>sessionId},registerCloseHandler:()=>()=>{}});
+     reading.mountPage(sessionId,id,ref,'/paper-reader/?dock=1&workspaceSessionId='+sessionId+'&paperId='+paperId,()=>document.getElementById('test-anchor'));
+     void reading.visible(sessionId,id,true);
+    },{source,paperId:fixture.paperId});
+    const frame=dock.frameLocator('[data-dpr-dock-frame]');
+    await frame.locator('#pdf-pages .page canvas').first().waitFor();
+    await frame.locator('#page-input').fill('2');
+    await frame.locator('#page-input').press('Enter');
+    await frame.locator('#page-input').evaluate(el=>el.blur());
+    await frame.locator('body').evaluate(()=>{window.__dockReadingMarker=true;});
+    const checkTop=()=>dock.waitForFunction(()=>{
+     const anchor=document.getElementById('test-anchor').getBoundingClientRect();
+     return document.elementFromPoint(anchor.left+20,anchor.top+70)?.hasAttribute('data-dpr-dock-frame');
+    },{}, {timeout:3000});
+    await checkTop();
+    await dock.locator('#test-dock').evaluate(el=>el.dataset.sidebarRightPanel='fullscreen');
+    await checkTop();
+    assert.equal(await frame.locator('body').evaluate(()=>window.__dockReadingMarker),true);
+    assert.equal(await frame.locator('#page-input').inputValue(),'2');
+    await dock.locator('#test-dock').evaluate(el=>el.dataset.sidebarRightPanel='dock');
+    await checkTop();
+    assert.equal(await frame.locator('body').evaluate(()=>window.__dockReadingMarker),true);
+    const chromeHeight=await frame.locator('#main').evaluate(el=>el.getBoundingClientRect().top);
+    assert.ok(chromeHeight<=72,'collapsed tool rail should keep the PDF close to the top: '+chromeHeight);
+    await frame.locator('.dpr-ink-toggle').filter({hasText:'展开笔记工具'}).click();
+    await frame.locator('#dpr-ink-body').waitFor();
+    await frame.locator('.dpr-ink-toggle').filter({hasText:'收起笔记工具'}).click();
+    await frame.locator('#dpr-ink-body').waitFor({state:'hidden'});
+    await frame.locator('#dock-reader-native > summary').click();
+    await frame.locator('#annotation-tool').waitFor();
+    await frame.locator('#dock-reader-native > summary').click();
+    await frame.locator('#annotation-tool').waitFor({state:'hidden'});
+    assert.equal(await frame.locator('#main').evaluate(el=>el.getBoundingClientRect().top),chromeHeight);
+    await frame.locator('#dock-reader-more > summary').click();
+    await frame.locator('#details-open').waitFor();
+    await frame.locator('#find-open').click();
+    await frame.locator('#find-input').waitFor();
+    await frame.locator('#find-window-close').click();
+    const key='dpr.reader.position.v1.'+fixture.paperId+'.orig';
+    await frame.locator('#pdf-pane').evaluate(el=>{
+     const page=origPageNode(2);
+     el.scrollTop=page.offsetTop+Math.round(page.offsetHeight*.3);
+    });
+    const handle=await dock.locator('[data-dpr-dock-frame]').elementHandle(), inner=await handle.contentFrame();
+    await inner.waitForFunction(key=>{const row=JSON.parse(localStorage.getItem(key));return row?.page===2&&row.ratio>.15;},key);
+    const stableRatio=await inner.evaluate(key=>JSON.parse(localStorage.getItem(key)).ratio,key);
+    await inner.goto(inner.url());
+    await frame.locator('#pdf-pages .page canvas').first().waitFor();
+    await frame.locator('#page-input').waitFor();
+    assert.equal(await frame.locator('#page-input').inputValue(),'2');
+    assert.equal(await frame.locator('body').evaluate(()=>window.__dockReadingMarker),undefined);
+    await inner.waitForFunction(stableRatio=>{const pane=document.getElementById('pdf-pane'),page=origPageNode(2);return page&&Math.abs((pane.scrollTop-page.offsetTop)/page.offsetHeight-stableRatio)<.035;},stableRatio);
+    await dock.setViewportSize({width:410,height:720});
+    assert.equal(await frame.locator('#bar').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    return {fullscreenAndBack:true,retainedFrameAndPage:true,reopenedPage:2,restoredPageFraction:stableRatio,dockToolbarHeight:chromeHeight};
+   }finally{await dock.close();}
   });
   await check('production-tree-creates-subcollection-and-note-survives-reload',async()=>{
    const parent=page.locator('[data-dpr-library-kind="topic"]').filter({hasText:'研究资料'}).first();await parent.click({button:'right'});await page.getByRole('menuitem',{name:'新建子库',exact:true}).click();await page.getByRole('textbox').fill('阅读计划');await page.getByRole('button',{name:'确定',exact:true}).click();

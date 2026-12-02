@@ -5,7 +5,7 @@
 **核心入口是文献管理工具 `library_manage`**：让模型创建嵌套文献库、维护库备注、复制导入 PDF、保存已有摘要，再按需规划摘要生成与物理命名。图形界面提供文献树、目录导入、库备注、摘要生成和改名预览入口。
 
 - 仓库：[fxz729/dsh-paper-workbench](https://github.com/fxz729/dsh-paper-workbench)
-- 包名：`@fxz729/dsh-paper-workbench`，版本：`1.0.0`
+- 包名：`@fxz729/dsh-paper-workbench`，版本：`1.0.1`
 - 运行要求：DeepSeek Harness `0.2.2-rc.1`、Node.js `>=24.9.0`。其他宿主版本需另行验证。
 
 ## 能做什么
@@ -64,16 +64,16 @@
 
 **迁移前先备份整个文献库。** 默认数据目录沿用 `~/.dsh-paper-reader/data`。同一 DSH profile 中，请只启用本插件或上游 `@ggboy123/dsh-paper-reader` 中的一份，避免同名工具与路由冲突。
 
-在 DSH Desktop 的“插件 → 添加插件”中输入下面的 Release `.tgz` 安装包地址，安装后启用。发行包、版本说明和 SHA-256 校验和见 [v1.0.0 Release](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.0.0)：
+在 DSH Desktop 的“插件 → 添加插件”中输入下面的 Release `.tgz` 安装包地址，安装后启用。发行包、版本说明和 SHA-256 校验和见 [v1.0.1 Release](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.0.1)：
 
 ```text
-https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.0/fxz729-dsh-paper-workbench-1.0.0.tgz
+https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.1/fxz729-dsh-paper-workbench-1.0.1.tgz
 ```
 
 普通 Web profile 的 CLI 示例：
 
 ```bash
-dsh plugin --profile web add https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.0/fxz729-dsh-paper-workbench-1.0.0.tgz
+dsh plugin --profile web add https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.1/fxz729-dsh-paper-workbench-1.0.1.tgz
 ```
 
 Desktop 安装或替换插件后，请完全退出并重新打开 DSH，使后端模块与前端页面版本一致。

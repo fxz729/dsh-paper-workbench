@@ -19,16 +19,16 @@
 4. 核对包名、版本、来源与安装权限，完成启用。
 5. 完全退出并重新打开 DSH，使后端模块与前端页面使用同一版本。
 
-`v1.0.0` 安装包地址如下；发行说明和 SHA-256 校验和见 [Release](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.0.0)：
+`v1.0.1` 安装包地址如下；发行说明和 SHA-256 校验和见 [Release](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.0.1)：
 
 ```text
-https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.0/fxz729-dsh-paper-workbench-1.0.0.tgz
+https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.1/fxz729-dsh-paper-workbench-1.0.1.tgz
 ```
 
 可从 Release 下载文件并核对发布者提供的校验信息。普通 Web profile 的命令示例：
 
 ```bash
-dsh plugin --profile web add https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.0/fxz729-dsh-paper-workbench-1.0.0.tgz
+dsh plugin --profile web add https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.1/fxz729-dsh-paper-workbench-1.0.1.tgz
 ```
 
 这里明确操作 `web` profile。Desktop 的 profile 独立，勿把另一个 profile 的安装结果当作 Desktop 已启用。
@@ -50,10 +50,10 @@ https://raw.githubusercontent.com/fxz729/dsh-paper-workbench/main/marketplace/in
 支持 Git 来源的宿主可使用如下 tag 形式作为候选安装输入：
 
 ```text
-github:fxz729/dsh-paper-workbench#v1.0.0
+github:fxz729/dsh-paper-workbench#v1.0.1
 ```
 
-`v1.0.0` 对应的 Git 提交携带 `dist/` 和浏览器预构建资源，Git 来源安装无需开发构建。自定义索引使用固定 commit 目标；日常安装优先使用 Release `.tgz`。
+`v1.0.1` 对应的 Git 提交携带 `dist/` 和浏览器预构建资源，Git 来源安装无需开发构建。自定义索引使用固定 commit 目标；日常安装优先使用 Release `.tgz`。
 
 从默认分支进行源码开发时，用锁文件安装开发依赖并重新构建，步骤见[开发指南](<development.md>)。
 

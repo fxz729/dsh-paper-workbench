@@ -410,6 +410,14 @@ function initDockReader() {
   const panel = group('dock-reader-more-panel', ['details-open','zh-toggle','dual-toggle','split-toggle','sync-toggle','zh-regen','dl-btn','find-open','mode-toggle','cfg-open','eq-toggle','pdf-path','ver']);
   more.appendChild(panel);bar.appendChild(more);
   const tools = document.getElementById('reader-tools');
+  if (readerDock && tools) {
+    const status = $('status');
+    panel.prepend(status);
+    const rail = document.createElement('div');
+    rail.className = 'dock-tool-rail';
+    tools.before(rail);
+    rail.appendChild(tools);
+  }
   if (tools) { const native = disclosure('dock-reader-native', 'PDF 批注与交互'); const content = document.createElement('div'); while (tools.firstChild) content.appendChild(tools.firstChild); native.appendChild(content); tools.appendChild(native); }
 }
 /* END DOCK READER CONTROLS */
@@ -2943,7 +2951,7 @@ function syncTargetOf(anchor, targetPages, srcPageCount) {
 
 /** 一列的页几何（DOM 序）。 */
 function columnPages(box) {
-  return [...box.children].filter((c) => c.className === 'page')
+  return [...box.children].filter((c) => c.classList.contains('page'))
     .map((d) => ({ page: +d.dataset.page || 1, offsetTop: d.offsetTop, offsetHeight: d.offsetHeight }));
 }
 

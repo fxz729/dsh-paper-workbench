@@ -80,7 +80,8 @@ function PageInk({row,licenseKey}){
  </div>;
 }
 function App(){
- const [,render]=useState(0),[rows,setRows]=useState([]),[licenseKey,setKey]=useState(()=>safeLocalGet(keyName)||''),[showLicense,setShowLicense]=useState(false),[licenseDraft,setDraft]=useState(''),[collapsed,setCollapsed]=useState(false);
+ const [,render]=useState(0),[rows,setRows]=useState([]),[licenseKey,setKey]=useState(()=>safeLocalGet(keyName)||''),[showLicense,setShowLicense]=useState(false),[licenseDraft,setDraft]=useState(''),[collapsed,setCollapsed]=useState(()=>document.documentElement.dataset.readerDock==='true' && safeLocalGet('dpr.reader.notes-expanded')!=='1');
+ const toggleCollapsed=()=>{const next=!collapsed;setCollapsed(next);if(document.documentElement.dataset.readerDock==='true')try{localStorage.setItem('dpr.reader.notes-expanded',next?'0':'1');}catch{}};
  const licensePanel=useRef(null),morePanel=useRef(null);
  const enabled=!!licenseKey||__INK_DEV__;
  refresh=()=>render(n=>n+1);
@@ -150,7 +151,7 @@ function App(){
  }
  return <>
   <div className="dpr-ink-toolbar" role="toolbar" aria-label="墨迹与阅读工具">
-   <div className="dpr-ink-heading"><span className="dpr-ink-brand"><span>纸间</span><small>INK</small></span><button type="button" className="dpr-ink-toggle" aria-expanded={!collapsed} aria-controls="dpr-ink-body" onClick={()=>setCollapsed(v=>!v)}>{collapsed?'展开笔记工具':'收起笔记工具'}</button></div>
+   <div className="dpr-ink-heading"><span className="dpr-ink-brand"><span>纸间</span><small>INK</small></span><button type="button" className="dpr-ink-toggle" aria-expanded={!collapsed} aria-controls="dpr-ink-body" onClick={toggleCollapsed}>{collapsed?'展开笔记工具':'收起笔记工具'}</button></div>
    <div className="dpr-ink-body" id="dpr-ink-body" hidden={collapsed}>
    <div className="dpr-ink-tools">{tools.map(([id,label,path])=><button key={id} type="button" data-ink-tool={id} aria-label={label} title={id==='read'?'文字选择 · 划词问 AI':label} aria-pressed={tool===id} onClick={()=>choose(id)}><Icon path={path}/><span>{label}</span></button>)}</div>
    <span className="dpr-ink-divider"/>

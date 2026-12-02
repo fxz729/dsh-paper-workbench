@@ -1,6 +1,6 @@
 {
   "name": "@fxz729/dsh-paper-workbench",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "DSH 文献工作台：嵌套文献库、文献管理工具、PDF 阅读、原生 AI 伴读、翻译与可选手写墨迹。",
   "license": "MIT",
   "type": "module",

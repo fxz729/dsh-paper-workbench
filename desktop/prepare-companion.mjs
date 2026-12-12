@@ -19,18 +19,26 @@ function linkOnDesktop(program,version){
   const code=[
     "$ErrorActionPreference='Stop'",
     "$dir=[Environment]::GetFolderPath('DesktopDirectory')",
-    "$file=Join-Path $dir ('DSH Paper Workbench '+$env:DPR_BUILD+'.lnk')",
     "$shell=New-Object -ComObject WScript.Shell",
-    "$link=$shell.CreateShortcut($file)",
-    "if(Test-Path -LiteralPath $file){if($link.TargetPath -eq $env:DPR_TARGET){exit 0};exit 2}",
+    "$base='DSH Paper Workbench '+$env:DPR_BUILD",
+    "for($i=1;$i -le 100;$i++) {",
+    "  $name=if($i -eq 1){$base}else{$base+' ('+$i+')'}",
+    "  $file=Join-Path $dir ($name+'.lnk')",
+    "  $link=$shell.CreateShortcut($file)",
+    "  if(!(Test-Path -LiteralPath $file)){break}",
+    "  if($link.TargetPath -eq $env:DPR_TARGET){[Console]::Write($name);exit 0}",
+    "}",
+    "if($i -gt 100){exit 2}",
     "$link.TargetPath=$env:DPR_TARGET",
     "$link.WorkingDirectory=Split-Path -LiteralPath $env:DPR_TARGET",
     "$link.Save()",
-    "if(!(Test-Path -LiteralPath $file)){exit 3}"
-  ].join(';')
-  return spawnSync(shell,['-NoLogo','-NoProfile','-NonInteractive','-Command',code],{
-    env:{...process.env,DPR_TARGET:program,DPR_BUILD:version},windowsHide:true,timeout:15000,stdio:'ignore'
-  }).status===0
+    "if(!(Test-Path -LiteralPath $file)){exit 3}",
+    "[Console]::Write($name)"
+  ].join('\n')
+  const result=spawnSync(shell,['-NoLogo','-NoProfile','-NonInteractive','-Command',code],{
+    env:{...process.env,DPR_TARGET:program,DPR_BUILD:version},windowsHide:true,timeout:15000,encoding:'utf8'
+  })
+  return result.status===0?result.stdout.trim():''
 }
 function create(){
   const [mode,input,parent]=process.argv.slice(2)
@@ -75,9 +83,9 @@ function create(){
   if(!reused){
     fs.writeFileSync(join(dest,'Paper-Workbench-Original.txt'),join(src,fileName)+'\r\n',{flag:'wx'})
   }
-  let shortcut=null
-  if(mode==='create-shortcut'){try{shortcut=linkOnDesktop(path,version)}catch{shortcut=false}}
-  return {state:'ready',path,reused,shortcut,version}
+  let shortcutName=''
+  if(mode==='create-shortcut'){try{shortcutName=linkOnDesktop(path,version)}catch{}}
+  return {state:'ready',path,reused,shortcut:mode==='create-shortcut'?!!shortcutName:null,shortcutName,version}
 }
 if(process.argv[1]&&fs.realpathSync(resolve(process.argv[1])).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
   try{process.stdout.write(JSON.stringify(create()))}

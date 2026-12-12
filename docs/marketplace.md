@@ -4,8 +4,8 @@
 
 | 渠道 | 适用情况 |
 | --- | --- |
-| [Windows 1.4.1 完整包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.1/DSH-Paper-Workbench-1.4.1-Windows.zip) | 含插件、安装工具、PDF 环境准备工具、可选窗口工具和图文指南 |
-| [通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.1/fxz729-dsh-paper-workbench-1.4.1.tgz) | 可在支持 HTTPS 包地址的 DSH 客户端中安装 |
+| [Windows 1.4.2 完整包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.2/DSH-Paper-Workbench-1.4.2-Windows.zip) | 含插件、安装工具、PDF 环境准备工具、可选窗口工具和图文指南 |
+| [通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.2/fxz729-dsh-paper-workbench-1.4.2.tgz) | 可在支持 HTTPS 包地址的 DSH 客户端中安装 |
 | [最新版与校验文件](https://github.com/fxz729/dsh-paper-workbench/releases/latest) | 查询最新版及 SHA256SUMS |
 | [社区目录](https://awesome-dsh-plugin.com/p/fxz729/dsh-paper-workbench/) | 浏览介绍和截图。社区审核、镜像和客户端缓存可能暂时指向旧版本 |
 

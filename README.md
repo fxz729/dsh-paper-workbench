@@ -4,7 +4,7 @@
 
 只需安装 `@fxz729/dsh-paper-workbench`。阅读、批注和手写可直接使用，无需模型或额外许可。老用户沿用原包名升级，文献与会话关联保持不变。历史独立墨迹文件保留，详见[批注与升级](docs/configuration.md#文献批注)。
 
-**[下载 Windows 完整安装包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.1/DSH-Paper-Workbench-1.4.1-Windows.zip)**　·　[通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.1/fxz729-dsh-paper-workbench-1.4.1.tgz)　·　[发行说明与校验](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.4.1)
+**[下载 Windows 完整安装包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.2/DSH-Paper-Workbench-1.4.2-Windows.zip)**　·　[通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.2/fxz729-dsh-paper-workbench-1.4.2.tgz)　·　[发行说明与校验](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.4.2)
 
 [安装与升级](docs/install.md) · [Zotero 联动](docs/zotero.md) · [使用手册](docs/usage.md) · [模型与数据设置](docs/configuration.md) · [验证范围](docs/release/verification.md)
 
@@ -14,7 +14,7 @@
 2. Windows 用户将 ZIP 全部解压，双击 `Install.cmd`，核对目录后输入 `y` 并回车。其他支持的宿主可在插件页添加以下安装地址。
 
 ```text
-https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.1/fxz729-dsh-paper-workbench-1.4.1.tgz
+https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.2/fxz729-dsh-paper-workbench-1.4.2.tgz
 ```
 
 3. 启动 DSH，确认插件已启用，点击**文献工作台**。导入一份 PDF 即可阅读。从市场或插件包安装后，可在工作台设置中直接准备 PDF 引擎、配置独立窗口。
@@ -25,15 +25,17 @@ https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.1/fxz729-ds
 
 ## 从插件市场安装后
 
-无需额外下载 Windows ZIP 即可在兼容的 Windows 桌面版中配置以下功能。核对市场包名和版本至少为 1.4.1。
+无需额外下载 Windows ZIP 即可在兼容的 Windows 桌面版中配置以下功能。核对市场包名和版本至少为 1.4.2。
 
 | 想做什么 | 在哪里设置 |
 | --- | --- |
 | 只阅读和对话 | 直接打开 PDF，选择「本篇对话」。聊天使用你在 DSH 里配置的模型。 |
 | 高亮、手写或便笺 | 打开 PDF，展开「笔记工具」。批注保存在文献库，重开后继续编辑，原件保持不变。 |
-| 把论文放在另一块显示器上 | 「工作台设置 → 独立窗口」，选择位置后创建副本。原版保留，启动副本后右击文献即可弹出。 |
+| 把论文放在另一块显示器上 | 「工作台设置 → 独立窗口」，核对自动识别的原版或选中原版 `DeepSeek Harness.exe`，选择安装位置，点击「一键创建窗口版」。已有副本也可以直接重新配置。原版保留，启动副本后右击文献即可弹出。 |
 | 保留原启动入口 | 「独立窗口 → 高级选项」可备份后就地启用。会修改原版应用归档，需要退出 DSH。请先看[备份与还原](desktop/README.md)。 |
 | 分享带批注的 PDF | 先在「翻译与解析 → PDF 解析」准备本机导出引擎，再从「批注列表」导出副本。 |
+
+[查看独立窗口安装向导、位置选择与还原步骤](desktop/README.md)
 
 ## 从一个问题开始
 

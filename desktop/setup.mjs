@@ -27,7 +27,7 @@ function verifyInstalled(plugin,manifest){
   const installed=read(pkg);
   check(installed.name===manifest.name && installed.version===manifest.version,
     '当前桌面配置中的插件版本与工具包不同，请用同一版本的 Install.cmd 安装后再试。');
-  const required=['dist/index.js','dist/host.js','dist/library-location.js','lib/client.js','reader/index.html','reader/batch.html','reader/zotero.html','reader/vendor/pdf-selection.js','reader/vendor/reader-toolbar.js','runtime/pdf-annotations.py','cordis.patch.yml'];
+  const required=['dist/index.js','dist/host.js','dist/library-location.js','lib/client.js','reader/index.html','reader/batch.html','reader/zotero.html','reader/vendor/pdf-selection.js','reader/vendor/reader-toolbar.js','runtime/pdf-annotations.py','desktop/find-original.mjs','desktop/prepare-companion.mjs','desktop/create-preview.mjs','desktop/window-repair.mjs','desktop/window-bridge.js','cordis.patch.yml'];
   const files=manifest.files;
   check(Array.isArray(files)&&required.every(file=>files.includes(file)),'发行清单缺少运行文件，请重新下载完整 ZIP。');
   for(const file of files){

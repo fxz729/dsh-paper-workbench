@@ -142,14 +142,34 @@ html.settings-embed body{padding:0;display:block;background:var(--panel)}
 #look-info{color:var(--muted);white-space:nowrap}
 #quick-look #look-input{width:50px;text-align:center;padding:4px 3px;height:32px}
 @media(max-width:650px){#quick-look header{gap:4px;padding:8px}#quick-look header button{padding:3px 7px}#quick-look #look-input{width:42px}}
-#w-setup .inset{margin-top:20px}#w-setup .w-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
-#w-setup .w-line input{min-width:min(180px,100%);flex:1;font:inherit;padding:8px;border:1px solid var(--border);border-radius:7px;color:inherit;background:var(--panel)}
-#w-setup .w-check{display:flex;gap:8px;align-items:center;margin:14px 0}#w-setup input{accent-color:var(--accent)}
-#w-setup :is(#w-status,#w-report){white-space:pre-line;overflow-wrap:anywhere;user-select:text;color:var(--accent);line-height:1.75;font-size:13px}
-#w-status:not(:empty){margin-top:12px}#w-advanced{border-top:1px solid var(--border);margin:22px 0 8px;padding:16px 0}
-#w-advanced summary{cursor:pointer;font-size:14px;font-weight:600}#w-setup small{line-height:1.8;color:var(--muted)}
-.w-jump{text-align:right}.w-jump button{border:0;color:var(--accent);font-size:12px;padding:5px;background:transparent}
+#w-setup .w-heading,#w-setup .w-actions,#w-setup .w-line,#w-setup .w-step,#w-setup .w-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#w-setup .w-heading,#w-setup .w-actions{justify-content:space-between}
+#w-setup .w-heading h3,#w-setup h4{margin:0;font-weight:600}
+#w-setup h4{font-size:16px}
+#w-setup .w-step{margin-top:18px}
+#w-setup .w-step span{display:inline-grid;place-items:center;background:var(--wash);color:var(--accent);font-weight:650;width:22px;height:22px;border-radius:6px;font-size:12px}
+#w-setup .w-step :is(label,b),#w-running>label{font-weight:600;font-size:13.5px}
+#w-title{color:var(--accent);font-size:12.5px;padding:4px 9px;border-radius:6px;background:var(--wash)}
+#w-setup .w-line{margin:7px 0}
+#w-setup .w-line input{min-width:min(195px,100%);flex:1;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:7px;color:inherit;background:var(--bg);text-overflow:ellipsis}
+#w-setup .w-check{margin:0;font-size:13px;font-weight:400}
+#w-setup .w-actions{margin-top:10px}
+#w-setup input{accent-color:var(--accent)}
+#w-setup :is(#w-status,#w-source-status,#w-report){white-space:pre-line;overflow-wrap:anywhere;user-select:text;color:var(--accent);line-height:1.7;font-size:13px}
+#w-choices{margin-top:19px;padding:18px 20px;border-radius:11px;border:1px solid var(--border);background:var(--panel)}
+#w-setup :is(#w-note,#w-choices>p){font-size:13px;margin:7px 0 13px;line-height:1.6}
+#w-setup #w-status:not(:empty),#w-done{margin-top:12px}
+#w-done{border-top:1px solid var(--border);padding-top:14px}
+#w-advanced{margin:16px 0 6px;padding:6px 0}
+#w-advanced summary{cursor:pointer;font-size:14px;font-weight:600}
+#w-setup small{line-height:1.65;color:var(--muted);font-size:12.5px}
+#w-validation{margin-left:2px}
+#w-setup #w-validation[data-ok=true]{color:var(--accent)}
+#w-setup #w-source-status{color:var(--danger)}
+#w-setup #w-create{padding:7px 14px}
 #w-setup [hidden]{display:none!important}
+@media(max-width:720px){#w-choices{padding:14px}#w-setup .w-line input{flex-basis:100%}#w-setup .w-step{margin-top:14px}}
+.w-jump{text-align:right}.w-jump button{border:0;color:var(--accent);font-size:12px;padding:5px;background:transparent}
 </style>
 <dialog id="dpr-settings-surface" data-dpr-settings-surface data-dpr-settings-return-focus="true" aria-labelledby="dpr-settings-title">
 <form method="dialog">
@@ -166,30 +186,37 @@ html.settings-embed body{padding:0;display:block;background:var(--panel)}
 <button type="button" data-dpr-settings-deep-link="data"  data-dpr-settings-tab="data">数据与存储</button>
 </nav>
 <section data-dpr-settings-section="window" hidden id="w-setup">
-<h3 data-dpr-settings-dialog-focus tabindex="-1">独立窗口</h3>
-<p>单屏可直接用「专注阅读」。想把 PDF 拖到另一块屏幕时，再配置系统窗口。</p>
-<div class="inset">
- <b id="w-title">窗口版副本</b>
- <p id="w-note">检查当前客户端…</p>
- <div id="w-choices" hidden>
-  <label for="w-root">存放位置</label>
-  <div class="w-line"><input id="w-root" readonly><button type="button" id="w-choose">选择文件夹</button><button type="button" hidden id="w-reset">默认位置</button></div>
-  <label class="w-check"><input type="checkbox" id="w-link" checked> 在桌面创建单独的快捷方式</label>
-  <button type="button" class="primary" id="w-create">一键创建窗口版</button>
- </div>
- <div id="w-done" hidden>
-  <div class="w-line"><input id="w-path" aria-label="窗口版启动路径" readonly><button type="button" id="w-copy">复制路径</button><button type="button" id="w-folder">打开文件夹</button></div>
-  <small>副本与原版共用 DSH 配置和文献。要回退，从应用菜单退出副本，启动原版即可。</small>
- </div>
- <div id="w-status" role="status"></div>
-</div>
-<details id="w-advanced" hidden>
- <summary>高级选项 · 原版就地启用与还原</summary>
- <p>替换原版的应用归档，启动入口不变。只接受经过校验的构建。自动保留完整原归档和独立还原工具。请在升级 DSH 或卸载工作台前先还原。</p>
- <div class="w-line"><button type="button" id="w-inspect">检查原版和备份</button><button type="button" id="w-install" hidden>备份并就地启用</button><button type="button" id="w-restore" hidden>还原原版</button></div>
- <p id="w-report" role="status"></p>
-</details>
-<p class="hint">仅支持 Windows x64 的 0.3.0-rc.1 和 0.2.2-rc.5 指定构建。副本约占 1.5 GB。两种方式均在本机处理，不会自动退出 DSH。</p>
+  <div class="w-heading"><h3 data-dpr-settings-dialog-focus tabindex="-1">独立窗口</h3><span id="w-title" role="status">正在检测…</span></div>
+  <p id="w-note">检测当前运行的 DSH 客户端。</p>
+  <div id="w-running" hidden>
+    <label for="w-current">当前运行</label>
+    <div class="w-line"><input id="w-current" readonly><button type="button" id="w-current-copy">复制路径</button><button type="button" id="w-current-folder">打开文件夹</button></div>
+  </div>
+  <div id="w-choices" hidden>
+    <h4 id="w-guide-title">配置独立窗口</h4>
+    <p>使用本机原版创建窗口版，约需 1.5 GB。原版、旧副本和文献库保持不变。</p>
+    <div class="w-step"><span>1</span><label for="w-source">选择原版客户端</label><small id="w-validation"></small></div>
+    <div class="w-line"><input id="w-source" placeholder="选择原版 DeepSeek Harness.exe" readonly><button type="button" id="w-source-choose">选择客户端</button><button type="button" id="w-auto">自动检测</button></div>
+    <div id="w-source-status" role="status"></div>
+    <div class="w-step"><span>2</span><label for="w-root">选择安装位置</label></div>
+    <div class="w-line"><input id="w-root" readonly><button type="button" id="w-choose">选择文件夹</button><button type="button" hidden id="w-reset">默认位置</button></div>
+    <small>在所选位置新建子文件夹，不覆盖已有程序。此设置不会迁移文献库。</small>
+    <div class="w-step"><span>3</span><b>创建并启动</b></div>
+    <div class="w-actions"><label class="w-check"><input type="checkbox" id="w-link" checked> 在桌面创建快捷方式</label><button type="button" class="primary" disabled id="w-create">一键创建窗口版</button></div>
+    <div id="w-status" role="status"></div>
+    <div id="w-done" hidden>
+      <b id="w-result"></b>
+      <div class="w-line"><input id="w-path" aria-label="新窗口版启动路径" readonly><button type="button" id="w-copy">复制路径</button><button type="button" id="w-folder">打开文件夹</button></div>
+      <small id="w-after"></small>
+    </div>
+  </div>
+  <details id="w-advanced" hidden>
+    <summary>高级选项 · 原版就地启用与还原</summary>
+    <p>以下操作针对第 1 步的原版客户端，与副本安装位置无关。就地启用会备份并替换原版的应用归档。请在升级 DSH 或卸载插件前先还原。</p>
+    <div class="w-line"><button type="button" id="w-inspect">检查原版和备份</button><button type="button" id="w-install" hidden>备份并就地启用</button><button type="button" id="w-restore" hidden>还原原版</button></div>
+    <p id="w-report" role="status"></p>
+  </details>
+  <p class="hint">支持 Windows x64 的 0.3.0-rc.1、0.2.2-rc.5 指定构建。只用单屏时可直接使用「专注阅读」。原版和窗口版共用配置，请勿同时运行。</p>
 </section>
 <section data-dpr-settings-section="context" id="context-panel" hidden>
 <h3 data-dpr-settings-dialog-focus tabindex="-1">会话隔离</h3>
@@ -1460,58 +1487,105 @@ const endpointDialog=$('endpoint-dialog');
    }
  }
  const winApi='/window-setup',hasWindow=new URLSearchParams(location.search).get('windowReady')==='1'
- let winBusy=false,winTimer
+ let winBusy=false,winTimer,winInfo={},winSource=null,winSelection,winLoading=false
+ function winButtons(){
+   const pending=winInfo.state==='running'
+   for(const button of $('w-setup').querySelectorAll('button'))button.disabled=winBusy||pending
+   $('w-link').disabled=winBusy||pending
+   $('w-create').disabled=winBusy||pending||winSource?.state!=='original'||winInfo.state==='ready'
+   $('w-create').textContent=pending?'正在创建…':winInfo.state==='ready'?'窗口版已就绪':'一键创建窗口版'
+ }
+ function showWinSource(info){
+   winSource=info
+   winSelection=info.selectionId
+   const ok=info.state==='original',installed=info.state==='installed'
+   const path=info.desktop?info.desktop+'\\DeepSeek Harness.exe':''
+   $('w-source').value=path
+   $('w-source').title=path
+   $('w-validation').textContent=ok?(info.source==='manual'?'手动选择 · 已校验':'自动识别 · 已校验'):installed?'原版已就地启用':'需要选择'
+   $('w-validation').dataset.ok=String(ok||installed)
+   $('w-source-status').textContent=ok?'':installed?'请从高级选项还原原版后再创建副本，或选择另一份未修改的原版。':(info.message||'未找到匹配的原版。')+' 请点「选择客户端」，选中原版 DeepSeek Harness.exe。'
+   $('w-install').hidden=!ok
+   $('w-restore').hidden=!installed
+   $('w-report').textContent=[info.message,info.desktop,info.backupPath&&'备份位置　'+info.backupPath,info.restoreCmd&&'还原工具　'+info.restoreCmd].filter(Boolean).join('\n')
+   winButtons()
+ }
  function renderWindow(info){
-   const state=info.state,ready=state==='ready',active=state==='active',creating=state==='running',supported=state!=='unsupported'
-   $('w-title').textContent=active||hasWindow?'已启用系统独立窗口':ready?'窗口版已就绪':creating?'正在创建窗口版…':supported?'创建单独副本 · 推荐':'当前可用专注阅读'
-   $('w-note').textContent=active?'右击文献，选择「在独立窗口打开」。移除副本前，先确认原版可以启动。':
-     ready?(info.reused?'已找到匹配的窗口版。':'副本已校验。')+'从「应用 → 退出」完全退出 DSH，再'+(info.shortcut?'双击桌面的 DSH Paper Workbench '+info.version:'使用下方路径启动窗口版')+'。':
-     creating?'正在复制和校验，请保持客户端运行。可以关闭设置面板。':
-     !supported?'当前环境不能生成窗口版，请使用兼容的 Windows x64 原版客户端。':
-     hasWindow?'当前使用带窗口支持的客户端。要回到原版，请展开下方高级选项。':
-     '在所选位置自动新建文件夹，保留原版安装、配置和快捷方式。'
-   $('w-choices').hidden=!supported||active||hasWindow||creating||ready
-   $('w-advanced').hidden=!supported||active||creating
-   $('w-done').hidden=!active&&!ready
-   $('w-path').value=info.path||''
+   winInfo=info
+   if(info.selectionId)winSelection=info.selectionId
+   const state=info.state,ready=state==='ready',active=state==='active'||info.active,creating=state==='running',supported=state!=='unsupported'
+   $('w-title').textContent=active||hasWindow?'已启用系统独立窗口':supported?'可配置':'仅专注阅读'
+   $('w-note').textContent=!supported?'当前环境无法创建窗口版。请在兼容的 Windows x64 桌面客户端中配置。':
+      active?'当前已在使用窗口版。如要换到其他位置，可在下方创建新副本。':
+      hasWindow?'当前客户端已支持独立窗口。还原方式见下方高级选项。':'完成以下三步，即可把 PDF 和本篇对话放在另一块屏幕上。'
+   const current=info.currentPath||(state==='active'?info.path:'')
+   $('w-running').hidden=!current
+   $('w-current').value=current||''
+   $('w-current').title=current||''
+   $('w-choices').hidden=!supported
+   $('w-guide-title').textContent=active?'重新配置独立窗口':'配置独立窗口'
+   $('w-advanced').hidden=!supported
+   $('w-done').hidden=!ready
+   $('w-path').value=ready?info.path:''
+   $('w-path').title=$('w-path').value
    $('w-root').value=info.parent||''
+   $('w-root').title=info.parent||''
    $('w-reset').hidden=!info.custom
-   $('w-status').textContent=info.message||(ready&&info.shortcut===false?'未创建快捷方式，请用上方路径启动。':'')
+   $('w-status').textContent=creating?'正在复制并校验，请保持 DSH 运行。关闭设置面板不会中止创建。':info.message||''
+   if(ready){
+      $('w-result').textContent=info.reused?'已找到匹配的窗口版':'新副本已校验'
+      const shortcut=info.shortcut?'桌面上的「'+(info.shortcutName||'DSH Paper Workbench '+info.version)+'」':'上方路径中的 DeepSeek Harness.exe'
+      $('w-after').textContent=(info.shortcut===false?'快捷方式未创建。':'')+'保存工作，从「应用 → 退出」完全退出 DSH，再双击'+shortcut+'。右击文献即可在独立窗口打开。'
+   }
+   winButtons()
    clearTimeout(winTimer)
-   if(creating)winTimer=setTimeout(checkWindow,1100)
+   if(creating)winTimer=setTimeout(checkWindow,1000)
  }
  async function checkWindow(){
-   if(winBusy)return
-   try{renderWindow(await api(winApi))}
-   catch(e){$('w-note').textContent='读取窗口状态失败，请重新打开此设置。'+e.message}
+   if(winBusy||winLoading)return
+   winLoading=true
+   let inspect=false
+   try{
+     const info=await api(winApi)
+     renderWindow(info)
+     inspect=info.state!=='unsupported'&&info.state!=='running'&&(!winSource||info.selectionId!==winSource.selectionId)
+   }catch(e){$('w-note').textContent='读取窗口状态失败，请重新打开此设置。'+e.message}
+   finally{winLoading=false}
+   if(inspect)void windowAction('inspect')
  }
  async function windowAction(op){
-   if(winBusy)return
-   winBusy=true
-   const buttons=$('w-setup').querySelectorAll('button')
-   for(const button of buttons)button.disabled=true
-   const log=$(['inspect','install','restore'].includes(op)?'w-report':'w-status')
+   if(winBusy||winLoading)return
+   winBusy=true;winButtons()
+   const inspect=['inspect','source-choose','auto'].includes(op)
+   const log=$(inspect?'w-source-status':['install','restore'].includes(op)?'w-report':'w-status')
    try{
-     const confirm={create:'将在 '+$('w-root').value+' 下创建并校验非官方窗口版副本。'+($('w-link').checked?'会为该副本创建桌面快捷方式。':'')+'原版不变，继续吗？',
-       install:'将在独立维护窗口核对原版位置。再次确认并手动退出 DSH 后，才会备份并替换原版应用归档。继续吗？',
-       restore:'将打开还原窗口。请保存工作并退出 DSH，确认后恢复与该版本匹配的备份。继续吗？'}
+     const confirm={create:'使用 '+$('w-source').value+'，在 '+$('w-root').value+' 下创建窗口版。'+($('w-link').checked?'同时创建桌面快捷方式。':'')+'原版和当前窗口保持不变，继续吗？',
+       install:'将打开维护窗口，目标是 '+$('w-source').value+'。再次确认并退出 DSH 后才会备份并替换原版应用归档。继续吗？',
+       restore:'将打开还原窗口，目标是 '+$('w-source').value+'。请保存工作并退出 DSH，确认后恢复匹配的备份。继续吗？'}
      if(confirm[op]&&!await approve(confirm[op]))return
-     log.textContent=op==='choose'?'请在系统窗口选择存放位置…':'正在检查…'
-     const reply=await api(winApi,{op,...(confirm[op]?{confirmed:true}:{}),...(op==='create'?{shortcut:$('w-link').checked}:{})})
-     if(log.id==='w-status'){renderWindow(reply);return}
-     if(op==='inspect'){
-       $('w-install').hidden=reply.state!=='original'
-       $('w-restore').hidden=reply.state!=='installed'
-       log.textContent=[reply.message,reply.desktop,reply.backupPath&&'备份位置　'+reply.backupPath,reply.restoreCmd&&'还原工具　'+reply.restoreCmd].filter(Boolean).join('\n')
-     }else log.textContent='请在维护窗口核对提示，再从「应用 → 退出」关闭 DSH。请勿直接结束进程。'
-   }catch(e){log.textContent=e.message||'操作失败，请重新检查'}
-   finally{winBusy=false;for(const button of buttons)button.disabled=false}
+     const previous=log.textContent
+     if(inspect)$('w-validation').textContent=op==='source-choose'?'请选择原版程序…':'正在识别并校验…'
+     log.textContent=op==='choose'?'请在系统窗口选择安装位置…':''
+     const reply=await api(winApi,{op,...(confirm[op]?{confirmed:true,selectionId:winSelection}:{}),...(op==='create'?{shortcut:$('w-link').checked}:{})})
+     if(inspect){
+       if(reply.cancelled){if(winSource)showWinSource({...winSource,selectionId:winSelection});log.textContent=previous;return}
+       if(op!=='inspect'||reply.selectionId!==winSelection)renderWindow(await api(winApi))
+       showWinSource(reply)
+     }else if(log.id==='w-status')renderWindow(reply)
+     else log.textContent='请在已打开的维护窗口核对原版路径，再从「应用 → 退出」关闭 DSH。请勿直接结束进程。'
+   }catch(e){
+      if(inspect)showWinSource({state:'missing',message:e.message})
+      else log.textContent=e.message||'操作失败，请重新检查'
+   }finally{winBusy=false;winButtons()}
  }
- for(const op of ['choose','reset','create','folder','inspect','install','restore'])$('w-'+op).onclick=()=>windowAction(op)
- $('w-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('w-path').value);$('w-status').textContent='已复制启动路径'}catch{$('w-path').select();$('w-status').textContent='请按 Ctrl+C 复制路径'}}
+ for(const op of ['choose','reset','create','folder','current-folder','inspect','install','restore','source-choose','auto'])$('w-'+op).onclick=()=>windowAction(op)
+ for(const [id,field] of [['w-copy','w-path'],['w-current-copy','w-current']])$(id).onclick=async()=>{
+    try{await navigator.clipboard.writeText($(field).value);$(id).textContent='已复制';setTimeout(()=>$(id).textContent='复制路径',1700)}
+    catch{$(field).focus();$(field).select();$('w-status').textContent='请按 Ctrl+C 复制路径'}
+ }
  $('w-jump').onclick=()=>openUnifiedSettings('window')
- $('opt-open').addEventListener('change',()=>{if($('opt-open').value==='popup'&&!hasWindow)openUnifiedSettings('window')})
- if(hasWindow)$('w-jump').textContent='独立窗口已启用 · 查看与还原'
+ $('opt-open').addEventListener('change',()=>{if($('opt-open').value==='popup')openUnifiedSettings('window')})
+ if(hasWindow)$('w-jump').textContent='配置独立窗口与安装位置'
  const requested=new URLSearchParams(location.search).get('settings');
  if(['data','translation','reading','parser','enrichment','zotero','context','window'].includes(requested))openUnifiedSettings(requested,{embed:true});
  else void refresh();

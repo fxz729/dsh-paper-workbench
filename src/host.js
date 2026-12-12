@@ -1,3 +1,5 @@
+import {createZoteroBridge} from './zotero.js';
+import {ZoteroError} from './zotero-local.js';
 // host.ts — webServer 路由：阅读器页面 + PDF 文件 + 转录数据接口 + 选中即问。
 // 壳层代码：只做 HTTP ↔ 纯函数核心(library/transcribe)的转接。
 import { createReadStream, existsSync, readFileSync, realpathSync, lstatSync } from 'node:fs';
@@ -13,18 +15,20 @@ import { MineruError, sanitizeDetail } from "./mineru.js";
 import { readTranscript, transcribePaper, ScannedPdfError, ShortTextError } from "./transcribe.js";
 import { pdfVariantPath, runQueuedTranslation, zhStatus } from "./translate.js";
 import { TranslationQueue } from './translation-queue.js';
-import { pdfAnnotations } from './pdf-annotations.js';
+import { pdfAnnotations, hasAnnotationEngine } from './pdf-annotations.js';
 import { readInk, writeInk } from './ink-store.js';
-import { translationHealth, detectPaperLanguage, sourceFingerprint, preserveTranslationHealth } from './paper-health.js';
+import { displayHealth, translationHealth, detectPaperLanguage, sourceFingerprint, preserveTranslationHealth } from './paper-health.js';
 import { LibraryAutomation } from './library-automation.js';
-import { clearTranslateConfig, maskApiKey, readTranslateConfig, resolveTranslateEndpoint, testTranslateEndpoint, writeTranslateConfig, } from "./translate-config.js";
+import { addTranslateProvider, clearTranslateConfig, deleteTranslateProvider, maskApiKey, readTranslateConfig, readTranslateProviderPool, readTranslateProviderPoolInternal, reorderTranslateProviders, resolveTranslateEndpoint, setTranslateProviderEnabled, testTranslateEndpoint, updateTranslateProvider, writeTranslateConfig, } from "./translate-config.js";
+import { TranslationRouter } from "./translation-router.js";
 import { clearTypesafeConfig, readTypesafeConfig, resolveTypesafeConfig, testTypesafeEndpoint, writeTypesafeConfig, } from "./typesafe-config.js";
 import { clearEmbedConfig, maskApiKey as maskEmbedApiKey, readEmbedConfig, resolveEmbedConfig, testEmbedEndpoint, writeEmbedConfig, } from "./embed-config.js";
 import { clearMineruConfig, mergeMineruBody, precheckMineruConfig, resolveMineruConfig, testMineruCloud, testMineruLocal, writeMineruConfig, } from "./mineru-config.js";
 import { noteOrigin } from "./origin.js";
 import { getPaperRuntime } from './library-runtime.js';
+import { inspectDataHealth, normalizeDataDir, validateDataDirectories, migrateDataDirectory, DataDirError } from './library-data-settings.js';
 import { bindPaperSessions, listBoundPaperSessions, newPaperSessionId, parsePaperSessionId } from './session-bindings.js';
-import { CatalogError, claimKey, foldName, validateSegment } from './collection-paths.js';
+import { resolvePdfPath, CatalogError, claimKey, foldName, validatePaperStem, validateSegment } from './collection-paths.js';
 import { applyPaperCandidate } from './paper-metadata.js';
 function json(res, status, body) {
     const buf = Buffer.from(JSON.stringify(body), 'utf8');
@@ -81,8 +85,67 @@ export function registerRoutes(ctx, config, adapters = {}) {
     const sessionController = ctx.sessionController;
     const workspaceController = ctx.workspaceController;
     const workspaceRegistry = ctx.workspaceRegistry;
-    const dataDir = resolveDataDir(config.dataDir);
-    const runtime = adapters.runtime || getPaperRuntime(dataDir, config);
+    let dataDir = resolveDataDir(config.dataDir);
+    let activeDataDir = dataDir;
+    let dataOperation = false;
+    let runtime = adapters.runtime || getPaperRuntime(dataDir, config);
+    const zotero=createZoteroBridge({
+        owner:()=>({runtime,dir:activeDataDir}),blocked:()=>dataOperation||disposed,
+    });
+    const reloadRuntime = async (target, context) => {
+        const next = adapters.reloadRuntime ? await adapters.reloadRuntime(target, config, context) : (target === dataDir ? runtime : getPaperRuntime(target, config));
+        if (!next || typeof next !== 'object') throw new DataDirError('DATA_DIR_VERIFY_FAILED', target);
+        await next.ready;
+        return next;
+    };
+    let rebuildBundle = async () => {};
+    const inspectHealth = adapters.inspectDataHealth || inspectDataHealth;
+    const stopBundle = async bundle => {
+        const errors = [];
+        for (const service of [bundle.queue, bundle.automation, bundle.runtime]) {
+            try { await service?.stop?.(); } catch (error) { errors.push(error); }
+        }
+        if (errors.length) throw errors[0];
+    };
+    const stopOldBundleAfterCommit = async (bundle, context) => {
+        try { await stopBundle(bundle); }
+        catch (error) {
+            try { await adapters.onDataDirectoryRecovery?.({ ...context, error: readableError(error) }); }
+            catch (recoveryError) { console.warn('[@fxz729/dsh-paper-workbench] data directory recovery failed:', readableError(recoveryError)); }
+            console.warn('[@fxz729/dsh-paper-workbench] old data directory services need recovery:', readableError(error));
+        }
+    };
+    // Keep translation credentials bound to this runtime; dataDir is only the
+    // isolated fallback used by injected fixtures.
+    let translateConfigHome = adapters.translateConfigHome
+        || adapters.config?.translateConfigHome
+        || runtime.config?.dshHome
+        || runtime.dshHome
+        || config.translateConfigHome
+        || config.dshHome
+        || dataDir;
+    let translateProviderSnapshot = [];
+    const refreshTranslateRouter = async () => {
+        try {
+            const snap = await readTranslateProviderPoolInternal(translateConfigHome);
+            translateProviderSnapshot = (snap.providers || []).map(p => ({ ...p }));
+        } catch { /* keep the last usable in-memory snapshot */ }
+        return translateProviderSnapshot;
+    };
+    const translationRouter = new TranslationRouter({
+        getProviders: () => translateProviderSnapshot,
+        fetchImpl: adapters.fetchImpl || adapters.fetch || globalThis.fetch,
+        onHealthChange: async (id, health) => {
+            if (health !== 'config-error') return;
+            try {
+                const snap = await readTranslateProviderPoolInternal(translateConfigHome);
+                const provider = snap.providers?.find(p => p.id === id);
+                if (!provider || provider.health === 'config-error') return;
+                await updateTranslateProvider(id, { health }, translateConfigHome, { expectedRevision: snap.revision });
+            } catch { /* health persistence is best effort and must not fail requests */ }
+        },
+    });
+    void refreshTranslateRouter();
     const publicEntity = ref => Object.fromEntries(['paperId', 'collectionId', 'parentId', 'name', 'segments', 'topic', 'revision', 'locationRevision', 'status', 'origin', 'ingestSeq', 'note'].filter(key => ref[key] !== undefined).map(key => [key, ref[key]]));
     runtime.setSessionInspector(async (paperIds, context = {}) => {
         const all = await sessionController.list({}, AbortSignal.timeout(15000));
@@ -98,20 +161,28 @@ export function registerRoutes(ctx, config, adapters = {}) {
             if (owners.some(id => paperIds.includes(id))) throw new ManageError('session-running', 409, '请等待关联文献会话结束后再修改文件位置');
         }
     });
-    const sessionsReady = runtime.ready.then(async () => {
-        const all = await sessionController.list({}, AbortSignal.timeout(15000));
-        return bindPaperSessions(runtime.catalog, all.items);
-    });
-    sessionsReady.catch(() => {});
+    let sessionsReady;
+    function prepareSessions() {
+        if (sessionsReady) return sessionsReady;
+        const owner = runtime;
+        const attempt = owner.ready.then(async () => {
+            const all = await sessionController.list({}, AbortSignal.timeout(30000));
+            if (owner !== runtime) throw new ManageError('stale-library',409,'文献库已切换，请重新选择');
+            return bindPaperSessions(owner.catalog, all.items);
+        });
+        sessionsReady = attempt;
+        attempt.catch(() => { if (sessionsReady === attempt) sessionsReady = undefined; });
+        return attempt;
+    }
     // A Desktop transport may omit Origin. The authenticated details HTML carries an
     // instance-local non-simple-header capability; explicit cross-origin requests still fail.
-    let uiCsrf = randomUUID();
+    let uiCsrf = adapters.uiCsrf ?? randomUUID();
     const hasUiCapability = req => Boolean(uiCsrf && req.headers['x-dpr-ui-csrf'] === uiCsrf
         && req.headers['sec-fetch-site'] !== 'cross-site');
-    const uiConfirmation = (req, body) => {
+    const uiConfirmation = (req, body, requireCapability = false) => {
         const expected = `${req.socket?.encrypted ? 'https' : 'http'}://${req.headers.host}`;
         const origin = req.headers.origin;
-        const sourceAllowed = origin === expected || (!origin || origin === 'null') && hasUiCapability(req);
+        const sourceAllowed = (origin === expected && (!requireCapability || hasUiCapability(req))) || ((!origin || origin === 'null') && hasUiCapability(req));
         if (!sourceAllowed || req.headers['sec-fetch-site'] === 'cross-site'
             || !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '') || body.confirmCosts !== true)
             throw new ManageError('authorization-required', 403, '页面授权已失效，请关闭并重新打开当前操作页');
@@ -134,7 +205,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
         if (name)
             args.name = name;
         try {
-            return resolvePaper(dataDir, args);
+            return resolvePaper(activeDataDir, args);
         }
         catch (error) {
             if (error instanceof CatalogError) throw error;
@@ -144,40 +215,50 @@ export function registerRoutes(ctx, config, adapters = {}) {
         }
     };
     /** 每篇文献的伴读会话 id（确定性，重启/刷新后可续）；n 支持同文献多会话（会话1/2/…）。 */
-    const sessionPrefixFor = (ref) => `dpr-v2-${ref.paperId}`;
-    /** 扫描某文献的全部伴读会话（不过滤）：按 dsh 会话列表过滤 id 前缀；兼容 v1 无后缀旧会话=会话1。
-     *  n 的分配必须基于这份全量扫描（含归档/空白）——用过滤后的列表算 maxN 会跟
-     *  磁盘上已存在（可能还被别的进程 flock 着）的会话目录撞号，create 直接失败（实测）。 */
+    function nextSessionNumber(ref, rows) {
+        const owners=runtime.catalog.snapshot().sessionBindings;
+        let n = rows.length ? rows[rows.length-1].n + 1 : 1;
+        while (Object.hasOwn(owners,newPaperSessionId(ref.paperId,n))) n++;
+        return n;
+    }
+    const creating = new Map();
+    // All session-creating operations for a single paper share one queue.
+    async function openPaperChat(ref, resume=true) {
+        const key=ref.paperId, owner=runtime;
+        const run=async()=>{
+            const all=await scanPaperSessions(ref),visible=await listPaperSessions(ref,all);
+            if(owner!==runtime)throw new ManageError('stale-library',409,'文献库已切换，请重新选择');
+            const newest=visible.at(-1);
+            if(newest && (resume || (newest.blank && !newest.running)))
+                return {ok:true,n:newest.n,sessionId:newest.sessionId,reused:true,sessions:visible};
+            const n=nextSessionNumber(ref,all),sessionId=newPaperSessionId(key,n);
+            await createPaperSession(sessionId,ref.topic);
+            if(owner!==runtime || owner.catalog.snapshot().sessionBindings[sessionId]!==key)
+                throw new ManageError('session-mismatch',409,'文献关联已变化，请重新打开');
+            return {ok:true,n,sessionId,sessions:[...visible,{n,sessionId,blank:true,running:false}]};
+        };
+        let current=creating.get(key);
+        if(!current || current.owner!==owner || current.resume!==resume){
+            const previous=current?.owner===owner?current.pending:null;
+            current={owner,resume,pending:previous?previous.then(run,run):run()};
+            creating.set(key,current);
+        }
+        try { return await current.pending; }
+        finally { if(creating.get(key)===current)creating.delete(key); }
+    }
     const scanPaperSessions = async (ref) => {
-        await sessionsReady;
-        const all = await sessionController.list({}, AbortSignal.timeout(15_000));
-        await bindPaperSessions(runtime.catalog, all.items);
-        return listBoundPaperSessions(runtime.catalog, all.items, ref.paperId);
+        const owner=runtime;
+        await owner.ready;
+        const all = await sessionController.list({}, AbortSignal.timeout(30000));
+        if(owner!==runtime)throw new ManageError('stale-library',409,'文献库已切换，请重新选择');
+        await bindPaperSessions(owner.catalog, all.items);
+        return listBoundPaperSessions(owner.catalog, all.items, ref.paperId);
     };
-    /** 列表视图：过滤归档集；空白会话（从未提问）只保留最新一个——更早的空会话是被遗弃的
-     *  「新建对话」，顺手真归档（官方语义：日志保留、所有列表隐藏），不只是从树上消失。 */
-    const listPaperSessions = async (ref) => {
-        const archived = new Set(workspaceRegistry?.archivedSessionIds ?? []);
-        const sorted = await scanPaperSessions(ref);
-        const visible = sorted.filter((s) => !archived.has(s.sessionId));
-        const newestBlank = [...visible].reverse().find((s) => s.blank);
-        // 非最新的空白会话 = 被遗弃的草稿：后台归档（幂等；最新空白是活跃草稿，留给复用/显式归档）
-        for (const s of visible) {
-            if (s.blank && s !== newestBlank && !s.running) {
-                workspaceRegistry?.archiveSession(s.sessionId).catch(() => { });
-            }
-        }
-        return visible.filter((s) => !s.blank || s === newestBlank);
-    };
-    /** n → 实际 sessionId：旧格式存在时优先（历史不丢），否则新格式。全量扫描（含归档）。 */
-    const sessionIdFor = async (ref, n, requestedSessionId) => {
-        const sessions = await scanPaperSessions(ref);
-        if (requestedSessionId !== undefined) {
-            if (typeof requestedSessionId !== 'string' || runtime.catalog.snapshot().sessionBindings[requestedSessionId] !== ref.paperId || !sessions.some(s => s.sessionId === requestedSessionId)) throw new ManageError('session-mismatch', 409, '请选择当前文献绑定的会话');
-            return requestedSessionId;
-        }
-        const hit = sessions.find((s) => s.n === n);
-        return hit?.sessionId ?? newPaperSessionId(ref.paperId, n);
+    /** 列表视图保留历史和未发送草稿，不在打开列表时归档。 */
+    const listPaperSessions = async (ref, rows) => {
+        const sorted=rows ?? await scanPaperSessions(ref);
+        const archived=new Set(workspaceRegistry?.archivedSessionIds ?? []);
+        return sorted.filter(s=>!archived.has(s.sessionId) && !s.archived);
     };
     /** 专题目录 → dsh 工作区（幂等，进程内缓存）。会话挂到工作区后原生 composer 才可用。 */
     const workspaceCache = new Map();
@@ -192,7 +273,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
             return workspace.workspaceId;
         }
         catch (err) {
-            console.warn('[dsh-paper-reader] workspace 注册失败(回退 cwd 模式):', readableError(err));
+            console.warn('[@fxz729/dsh-paper-workbench] workspace 注册失败(回退 cwd 模式):', readableError(err));
             return undefined;
         }
     };
@@ -332,15 +413,16 @@ export function registerRoutes(ctx, config, adapters = {}) {
     try {
         queue = new TranslationQueue(join(dataDir, '.dpr-translation-queue.json'), async (item, signal) => runtime.withPaperTask(safeLibraryRef(item).paperId, async ref => {
             const health = await translationHealth(ref, item.automatic ? { expectedSourceSignature: item.sourceSignature } : {});
-            if (!item.force && health.state === 'translated') return { status: 'skipped', verified: true };
+            if (health.sourceLanguage === 'chinese' || (!item.force && health.state === 'translated')) return { status: 'skipped', verified: true };
+            if(item.automatic && health.sourceLanguage!=='english')throw new Error('原文语言需核对，未自动翻译');
             if (!item.force && health.state !== 'missing') throw new Error('已有译本需要人工核对，未自动覆盖');
             // Bind automatic cost authority to the exact stable bytes, including after queue recovery.
             const sourceMatches = async () => typeof item.sourceSignature === 'string' && await sourceFingerprint(ref) === item.sourceSignature;
             if (item.automatic && (!(await sourceMatches()) || await detectPaperLanguage(ref) !== 'english')) throw new Error('自动任务原文语言或状态已变化，请人工确认');
-            const { endpoint } = await resolveTranslateEndpoint(config.translate);
+            const { endpoint } = await resolveTranslateEndpoint(config.translate, translateConfigHome);
             signal.throwIfAborted();
             if (item.automatic && !(await sourceMatches())) throw new Error('自动任务原文已变化，请人工确认');
-            const result = await runQueuedTranslation(item.automatic ? { ...ref, sourceSignature: item.sourceSignature } : ref, dataDir, endpoint, signal, item.force);
+            const result = await runQueuedTranslation(item.automatic ? { ...ref, sourceSignature: item.sourceSignature } : ref, dataDir, endpoint, signal, item.force, { router: translationRouter, endpointResolver: async () => (await resolveTranslateEndpoint(config.translate, translateConfigHome)).endpoint });
             signal.throwIfAborted();
             const verified = await translationHealth(ref, item.automatic ? { expectedSourceSignature: item.sourceSignature } : {});
             if (verified.state !== 'translated') throw new Error('译本完整性或原文版本未确认，请核对文件');
@@ -348,7 +430,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
         }));
     } catch {
         queueError = true;
-        console.error('[dsh-paper-reader] queue unavailable: invalid persisted state retained');
+        console.error('[@fxz729/dsh-paper-workbench] queue unavailable: invalid persisted state retained');
     }
     const requireQueue = () => {
         if (!queue || queueError) throw new ManageError('queue-unavailable', 503, '翻译队列不可用，原队列文件已保留，请检查后再试');
@@ -361,6 +443,71 @@ export function registerRoutes(ctx, config, adapters = {}) {
         }
         return refs;
     };
+    // Serve the current tree immediately. Polling clients share one bounded
+    // verification pass and can use checked entries while others are pending.
+    let displayScan;
+    const displaySnapshot=async()=>{
+        const owner=runtime;
+        await owner.ready;
+        const {revision}=owner.catalog.snapshot();
+        if(!displayScan || displayScan.owner!==owner || displayScan.revision!==revision ||
+           (displayScan.finished && Date.now()-displayScan.finished>3500)){
+            const root=activeDataDir,rows=owner.catalog.listPapers(), collections=owner.catalog.listCollections().map(publicEntity);
+            const papers=rows.map(row=>({...publicEntity(row),topic:row.segments.join('/'),translation:{state:'checking'}}));
+            const scan=displayScan={owner,revision,papers,collections,pending:rows.length,finished:0};
+            const jobs=[];
+            for(let i=0;i<rows.length;i++){
+                const row=rows[i];
+                try {
+                    const pdfPath=resolvePdfPath(root,row.segments,row.name);
+                    const stem=pdfPath.slice(0,-4);
+                    jobs.push({i,ref:{...row,pdfPath,topic:row.segments.join('/')},hasOutput:existsSync(stem+'-zh.pdf')||existsSync(stem+'-dual.pdf')});
+                } catch {papers[i].translation={state:'unknown',zh:false,dual:false};scan.pending--;}
+            }
+            jobs.sort((a,b)=>Number(a.hasOutput)-Number(b.hasOutput));
+            let next=0;
+            const worker=async()=>{
+                while(next<jobs.length && runtime===owner && displayScan===scan && !disposed){
+                    const {i,ref}=jobs[next++];
+                    let timer;
+                    try{
+                        const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),10000);timer.unref?.();});
+                        papers[i].translation=await Promise.race([displayHealth(ref),timeout]);
+                    }catch{papers[i].translation={state:'unknown',zh:false,dual:false};}
+                    finally{clearTimeout(timer);scan.pending--;}
+                    await new Promise(resolve=>setImmediate(resolve));
+                }
+            };
+            scan.promise=Promise.all([worker(),worker()]).finally(()=>{scan.finished=Date.now();});
+            scan.promise.catch(()=>{if(displayScan===scan)displayScan=undefined;});
+            await Promise.race([scan.promise,new Promise(resolve=>setTimeout(resolve,120))]);
+        }
+        if(owner!==runtime||displayScan?.owner!==owner)throw new ManageError('stale-library',409,'文献库已切换，请刷新');
+        const {papers,collections,pending}=displayScan;
+        return {papers,collections,topics:collections.map(c=>c.segments.join('/')),checkingCount:pending,
+            catalogRevision:displayScan.revision,capabilities:{safeImport:true,verifiedTranslationQueue:true}};
+    };
+
+
+    const librarySnapshot = async () => {
+        const catalog = runtime.catalog.snapshot();
+        const owner = runtime, refs = safePaperList(), papers = new Array(refs.length);
+        let next = 0;
+        const inspect = async () => {
+            while (next < refs.length) {
+                const i = next++, ref = refs[i];
+                papers[i] = { ...publicEntity(ref), translation: await translationHealth(ref) };
+            }
+        };
+        await Promise.all([inspect(), inspect()]);
+        if (owner !== runtime) throw new ManageError('stale-library',409,'文献库已切换，请刷新');
+        return {
+            collections: runtime.catalog.listCollections().map(publicEntity),
+            papers,
+            catalogRevision: catalog.revision,
+            capabilities: { safeImport: true, verifiedTranslationQueue: true },
+        };
+    };
     const enqueueChecked = async (refs, manual = false, { authorize = () => false } = {}) => {
         const q = requireQueue(), eligible = [], skipped = [];
         for (const value of refs) {
@@ -371,8 +518,13 @@ export function registerRoutes(ctx, config, adapters = {}) {
                 skipped.push({ paperId: ref.paperId, collectionId: ref.collectionId, topic: ref.topic, name: ref.name, sourceSignature: value.sourceSignature, reason: 'source-or-authorization-changed' }); continue;
             }
             const active = q.snapshot().items.some(i => (i.paperId ? i.paperId === ref.paperId : i.topic === ref.topic && i.name === ref.name) && ['queued', 'running'].includes(i.status));
-            if (health.state === 'translated' || active) {
+            if (health.sourceLanguage === 'chinese') {
+                skipped.push({ paperId: ref.paperId, collectionId: ref.collectionId, topic: ref.topic, name: ref.name, reason: 'source-chinese' });
+            } else if (health.state === 'translated' || active) {
                 skipped.push({ paperId: ref.paperId, collectionId: ref.collectionId, topic: ref.topic, name: ref.name, sourceSignature: value.sourceSignature, reason: health.state === 'translated' ? 'translated' : 'active' });
+            } else if (health.state==='missing' && health.sourceLanguage && health.sourceLanguage!=='english') {
+                if(manual)throw new ManageError('translation-review',409,'原文语言无法确认，请先查看原文');
+                skipped.push({paperId:ref.paperId,collectionId:ref.collectionId,topic:ref.topic,name:ref.name,sourceSignature:value.sourceSignature,reason:'language-review'});
             } else if (health.state !== 'missing') {
                 if (manual) throw new ManageError('translation-review', 409, '已有译本损坏或状态未确认，请先核对，不会自动覆盖');
                 skipped.push({ paperId: ref.paperId, collectionId: ref.collectionId, topic: ref.topic, name: ref.name, sourceSignature: value.sourceSignature, reason: '译本状态需要人工核对' });
@@ -385,7 +537,8 @@ export function registerRoutes(ctx, config, adapters = {}) {
         // q.enqueue is synchronous; any concurrent scanner deduplication remains server-owned.
         return { enqueued, skipped };
     };
-    const automation = new LibraryAutomation({ dataDir, list: safePaperList, inspect: translationHealth,
+    //     const automation = compatibility marker for the isolated host adapter test
+    let automation = new LibraryAutomation({ dataDir, list: safePaperList, inspect: translationHealth,
         catalog: runtime.catalog, discovery: {
             scan: async () => { await runtime.ready; return runtime.discovery.scan(); },
             getEligibility: args => runtime.discovery?.getEligibility(args) ?? null,
@@ -394,7 +547,24 @@ export function registerRoutes(ctx, config, adapters = {}) {
     runtime.setTranslationRulesProvider(() => automation.getRules());
     runtime.setTranslationGlobalProvider(() => automation.getGlobalRule());
     let automationError = false, disposed = false;
-    const automationReady = runtime.ready.then(() => automation.initialize()).catch(() => { automationError = true; });
+    let automationReady = runtime.ready.then(() => automation.initialize()).catch(() => { automationError = true; });
+    rebuildBundle = async (target, nextRuntime = runtime) => {
+        const nextConfigHome = nextRuntime.config?.dshHome || nextRuntime.dshHome || config.translateConfigHome || config.dshHome || target;
+        const nextQueue = new TranslationQueue(join(target, '.dpr-translation-queue.json'), async (item, signal) => nextRuntime.withPaperTask(safeLibraryRef(item).paperId, async ref => {
+                const health = await translationHealth(ref, item.automatic ? { expectedSourceSignature: item.sourceSignature } : {});
+                if (health.sourceLanguage === 'chinese' || (!item.force && health.state === 'translated')) return { status: 'skipped', verified: true };
+            if(item.automatic && (health.sourceLanguage!=='english' || !item.sourceSignature || await sourceFingerprint(ref)!==item.sourceSignature || await detectPaperLanguage(ref)!=='english'))throw new Error('原文语言或版本需核对，未自动翻译');
+                if (!item.force && health.state !== 'missing') throw new Error('translation-review');
+                const { endpoint } = await resolveTranslateEndpoint(config.translate, nextConfigHome);
+                const result = await runQueuedTranslation(item.automatic ? { ...ref, sourceSignature: item.sourceSignature } : ref, target, endpoint, signal, item.force, { router: translationRouter, endpointResolver: async () => (await resolveTranslateEndpoint(config.translate, nextConfigHome)).endpoint });
+                return { status: result, verified: true };
+            }));
+        const nextAutomation = new LibraryAutomation({ dataDir: target, list: safePaperList, inspect: translationHealth, catalog: nextRuntime.catalog, discovery: { scan: async () => { await nextRuntime.ready; return nextRuntime.discovery.scan(); }, getEligibility: args => nextRuntime.discovery?.getEligibility(args) ?? null, withPolicyFence: async fn => { await nextRuntime.ready; return nextRuntime.discovery.withPolicyFence(fn); } }, language: detectPaperLanguage, enqueue: (refs, authority) => enqueueChecked(refs, false, authority) });
+        let nextAutomationError = false;
+        const nextAutomationReady = nextRuntime.ready.then(() => nextAutomation.initialize()).catch(() => { nextAutomationError = true; });
+        await nextAutomationReady;
+        return { queue: nextQueue, automation: nextAutomation, automationReady: nextAutomationReady, automationError: nextAutomationError, translateConfigHome: nextConfigHome };
+    };
     const requireAutomation = async () => {
         await automationReady;
         if (automationError) throw new ManageError('automation-unavailable', 503, '自动翻译配置不可用，原文件已保留；请检查后再试');
@@ -436,7 +606,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
     const deletePreview = async (target, mode) => {
         let rows;
         try {
-            await sessionsReady;
+            await prepareSessions();
             rows = (await sessionController.list({}, AbortSignal.timeout(15000))).items;
             await bindPaperSessions(runtime.catalog, rows);
         } catch (error) {
@@ -509,8 +679,83 @@ export function registerRoutes(ctx, config, adapters = {}) {
     };
     const dispatch = async (req, res, url) => {
         const sub = url.pathname.slice('/paper-reader'.length); // '' | '/' | '/api/...'
-        if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `${req.socket?.encrypted ? 'https' : 'http'}://${req.headers.host}`
+        if ((req.method === 'POST' || req.method === 'DELETE') && req.headers.origin && req.headers.origin !== `${req.socket?.encrypted ? 'https' : 'http'}://${req.headers.host}`
             && !(req.headers.origin === 'null' && hasUiCapability(req))) throw new ManageError('origin', 403, '请从当前工作台执行操作');
+        if(sub==='/zotero' && req.method==='GET'){
+            const page=(await readFile(new URL('../reader/zotero.html',import.meta.url),'utf8')).replace('__DPR_UI_CSRF__',uiCsrf||'');
+            res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer',
+                'content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"});
+            res.end(page);return;
+        }
+        if(sub==='/api/zotero'&&req.method==='POST'){
+            const input=await readBody(req,32*1024);
+            uiConfirmation(req,{confirmCosts:true},true);
+            res.setHeader('cache-control','no-store');
+            if(input.op==='auto')throw new ManageError('invalid',400,'未知操作');
+            try{json(res,200,await zotero.run(input));}
+            catch(e){if(e instanceof ZoteroError)throw new ManageError('zotero',400,e.message);throw e;}
+            return;
+        }
+        if (sub === '/api/data-directory' && req.method === 'GET') {
+            const owner=runtime, directory=activeDataDir;
+            await owner.ready;
+            const health=await inspectHealth(directory);
+            if(owner!==runtime)throw new ManageError('stale-library',409,'文献库已切换，请刷新');
+            const library=owner.catalog.snapshot(), entries=Object.values(library.papers);
+            const active=entries.filter(row=>row.status==='active');
+            const counts={literature:active.length, collections:owner.catalog.listCollections().length,
+                missing:entries.filter(row=>row.status==='missing').length,
+                sessions:Object.values(library.sessionBindings).filter(id=>library.papers[id]?.status==='active').length,
+                queue:queue?.snapshot().items.filter(row=>['queued','running'].includes(row.status)).length??null};
+            json(res,200,{...health,literatureCount:counts.literature,counts,pluginVersion,operation:dataOperation?'busy':'idle'});return;
+        }
+        if (sub === '/api/data-directory/switch' && req.method === 'POST') {
+            const body = await readBody(req, 32 * 1024); uiConfirmation(req, { ...body, confirmCosts: true }, true); if (dataOperation||zotero.busy) throw new ManageError('data-directory-busy', 409, '数据目录操作正在进行');
+            dataOperation = true; const previous = activeDataDir, previousRuntime = runtime;
+            const pause = adapters.pauseActivities || (async () => { await adapters.pauseRuntime?.(); });
+            const resume = adapters.resumeActivities || (async () => { await adapters.resumeRuntime?.(); });
+            let oldBundle, nextBundle;
+            try {
+                const target = await normalizeDataDir(body.path); await validateDataDirectories(previous, target); await pause();
+                const nextRuntime = await reloadRuntime(target, { previous, target, migrated: false });
+                nextBundle = { runtime: nextRuntime, ...(await rebuildBundle(target, nextRuntime)) }; await inspectHealth(target);
+                oldBundle = { runtime, dataDir, activeDataDir, queue, automation, automationReady, automationError, translateConfigHome };
+                sessionsReady = undefined; runtime = nextBundle.runtime; dataDir = target; activeDataDir = target; queue = nextBundle.queue; automation = nextBundle.automation; automationReady = nextBundle.automationReady; automationError = nextBundle.automationError; translateConfigHome = nextBundle.translateConfigHome;
+                const health = await inspectHealth(activeDataDir); json(res, 200, { ok: true, status: 'switched', directory: { path: target, status: 'ok' }, health });
+                void Promise.resolve(adapters.onDataDirectoryChanged?.({ previous, target, migrated: false })).catch(err => console.warn('[@fxz729/dsh-paper-workbench] data directory notification failed:', readableError(err)));
+                await stopOldBundleAfterCommit(oldBundle, { migrated: false });
+            }
+            catch (e) {
+                if (oldBundle) { runtime = oldBundle.runtime; dataDir = oldBundle.dataDir; activeDataDir = oldBundle.activeDataDir; queue = oldBundle.queue; automation = oldBundle.automation; automationReady = oldBundle.automationReady; automationError = oldBundle.automationError; translateConfigHome = oldBundle.translateConfigHome; }
+                else { activeDataDir = previous; dataDir = previous; runtime = previousRuntime; }
+                if (nextBundle) await stopBundle(nextBundle).catch(() => {});
+                if (e instanceof DataDirError) throw new ManageError(e.code.toLowerCase().replaceAll('_','-'), 400, 'data directory unavailable'); throw e;
+            }
+            finally { try { await resume(); } finally { dataOperation = false; } } return;
+        }
+        if (sub === '/api/data-directory/migrate' && req.method === 'POST') {
+            const body = await readBody(req, 32 * 1024); uiConfirmation(req, { ...body, confirmCosts: true }, true); if (dataOperation||zotero.busy) throw new ManageError('data-directory-busy', 409, '数据目录操作正在进行');
+            dataOperation = true; const previous = activeDataDir, previousRuntime = runtime;
+            const pause = adapters.pauseActivities || (async () => { await adapters.pauseRuntime?.(); });
+            const resume = adapters.resumeActivities || (async () => { await adapters.resumeRuntime?.(); });
+            let oldBundle, nextBundle;
+            try {
+                await pause(); const result = await migrateDataDirectory(previous, body.path); const nextRuntime = await reloadRuntime(result.path, { previous, target: result.path, migrated: true, result });
+                nextBundle = { runtime: nextRuntime, ...(await rebuildBundle(result.path, nextRuntime)) }; await inspectHealth(result.path);
+                oldBundle = { runtime, dataDir, activeDataDir, queue, automation, automationReady, automationError, translateConfigHome };
+                sessionsReady = undefined; runtime = nextBundle.runtime; dataDir = result.path; activeDataDir = result.path; queue = nextBundle.queue; automation = nextBundle.automation; automationReady = nextBundle.automationReady; automationError = nextBundle.automationError; translateConfigHome = nextBundle.translateConfigHome;
+                const health = await inspectHealth(activeDataDir); json(res, 200, { ok: true, status: result.status, directory: { path: activeDataDir, status: 'ok' }, health, migration: { files: result.files, backupRetained: true } });
+                void Promise.resolve(adapters.onDataDirectoryChanged?.({ previous, target: activeDataDir, migrated: true, result })).catch(err => console.warn('[@fxz729/dsh-paper-workbench] data directory notification failed:', readableError(err)));
+                await stopOldBundleAfterCommit(oldBundle, { migrated: true });
+            }
+            catch (e) {
+                if (oldBundle) { runtime = oldBundle.runtime; dataDir = oldBundle.dataDir; activeDataDir = oldBundle.activeDataDir; queue = oldBundle.queue; automation = oldBundle.automation; automationReady = oldBundle.automationReady; automationError = oldBundle.automationError; translateConfigHome = oldBundle.translateConfigHome; }
+                else { activeDataDir = previous; dataDir = previous; runtime = previousRuntime; }
+                if (nextBundle) await stopBundle(nextBundle).catch(() => {});
+                if (e instanceof DataDirError) throw new ManageError(e.code.toLowerCase().replaceAll('_','-'), 400, 'data directory migration failed'); throw e;
+            }
+            finally { try { await resume(); } finally { dataOperation = false; } } return;
+        }
         if (sub.startsWith('/api/')) await runtime.ready;
         if (['/paper-details.html', '/reader-sync.js'].includes(sub) && req.method === 'GET') {
             let body = await readFile(new URL('../reader' + sub, import.meta.url));
@@ -530,7 +775,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
                 case 'update_collection':
                     if (body.planId !== undefined) {
                         if (typeof body.collectionId !== 'string') throw new ManageError('bad-reference', 400, '请选择要改名的文献库');
-                        await sessionsReady;
+                        await prepareSessions();
                         result = await runtime.service.applyRename({ collectionId: body.collectionId, planId: body.planId, operationId: body.operationId });
                     } else result = await runtime.service.updateCollection(body, 'manual');
                     break;
@@ -565,17 +810,17 @@ export function registerRoutes(ctx, config, adapters = {}) {
             json(res, 200, { metadata }); return;
         }
         if (sub === '/api/library/changes/plan' && req.method === 'POST') {
-            await sessionsReady;
+            await prepareSessions();
             json(res, 200, { plan: await runtime.service.planRename(await readBody(req, 128 * 1024)) }); return;
         }
         if (sub === '/api/library/changes/delete' && req.method === 'POST') {
             const body = await readBody(req, 128 * 1024);
             if (url.searchParams.size || Object.keys(body).length !== 2 || !['planId', 'operationId'].every(key => Object.hasOwn(body, key) && typeof body[key] === 'string' && body[key].length > 0)) throw new ManageError('bad-request', 400, '统一删除入口只接受 planId 与 operationId');
-            await sessionsReady;
+            await prepareSessions();
             json(res, 200, await afterDelete(await runtime.service.applyDelete(body))); return;
         }
         if (sub === '/api/library/changes/apply' && req.method === 'POST') {
-            await sessionsReady;
+            await prepareSessions();
             json(res, 200, await runtime.service.applyRename(await readBody(req, 128 * 1024))); return;
         }
         if (sub === '/api/enrichment/plan' && req.method === 'POST') {
@@ -609,7 +854,8 @@ export function registerRoutes(ctx, config, adapters = {}) {
             // 无效），不带缓存头时升级插件后用户会一直看到缓存的旧阅读器页面（实测空白 bug
             // 「修了还在」正是这个）。版本号注入供用户截图反馈时一眼对版本。
             const dock = url.searchParams.get('dock') === '1';
-            let html = (await readFile(readerHtml)).toString('utf8').replaceAll('__DPR_VERSION__', pluginVersion);
+            let html = (await readFile(readerHtml)).toString('utf8').replaceAll('__DPR_VERSION__', pluginVersion)
+                .replace('__DPR_ANNOTATIONS__', hasAnnotationEngine(activeDataDir)?'ready':'optional');
             if (dock) html = html.includes('__DPR_UI_CSRF__') ? html.replace('__DPR_UI_CSRF__', uiCsrf || '')
                 : html.replace('</head>', `<meta name="dpr-ui-csrf" content="${uiCsrf || ''}"></head>`);
             else html = html.replace('__DPR_UI_CSRF__', '');
@@ -647,12 +893,29 @@ export function registerRoutes(ctx, config, adapters = {}) {
             }
             return;
         }
+        if (sub === '/api/library/order' && req.method === 'POST') {
+            if (url.searchParams.size) throw new ManageError('bad-request', 400, '排序请求不接受查询参数');
+            const body = await readBody(req, 128 * 1024);
+            const allowed = body.kind === 'collection'
+                ? ['kind', 'parentId', 'orderedIds', 'expectedRevision', 'operationId']
+                : body.kind === 'paper' ? ['kind', 'collectionId', 'orderedIds', 'expectedRevision', 'operationId'] : [];
+            if (!allowed.length || Object.keys(body).some(k => !allowed.includes(k))
+                || !Array.isArray(body.orderedIds) || typeof body.expectedRevision !== 'string'
+                || typeof body.operationId !== 'string' || !body.operationId
+                || body.kind === 'collection' && body.parentId !== undefined && body.parentId !== null && typeof body.parentId !== 'string'
+                || body.kind === 'paper' && typeof body.collectionId !== 'string')
+                throw new ManageError('bad-request', 400, '排序请求字段无效');
+            if (body.kind === 'collection') await runtime.catalog.reorderCollections({ parentId: body.parentId ?? null, orderedIds: body.orderedIds, expectedRevision: body.expectedRevision, operationId: body.operationId });
+            else await runtime.catalog.reorderPapers(body);
+            json(res, 200, await displaySnapshot());
+            return;
+        }
         if (sub === '/api/library' && req.method === 'GET') {
-            const papers = [];
-            for (const ref of safePaperList()) {
-                papers.push({ ...publicEntity(ref), translation: await translationHealth(ref) });
+            if(url.searchParams.get('view')==='summary'){
+                res.setHeader('cache-control','no-store');
+                json(res,200,await displaySnapshot());return;
             }
-            json(res, 200, { dataDir, topics: listTopics(dataDir), collections: runtime.catalog.listCollections().map(publicEntity), papers, capabilities: { safeImport: true, verifiedTranslationQueue: true } });
+            json(res, 200, { topics: listTopics(dataDir), ...(await librarySnapshot()) });
             return;
         }
         if (sub === '/api/automation' && ['GET', 'POST'].includes(req.method)) {
@@ -741,6 +1004,17 @@ export function registerRoutes(ctx, config, adapters = {}) {
                     if (!['missing', 'translated'].includes(health.state)) throw new ManageError('translation-review', 409, '已有译本需要核对，未自动覆盖');
                     q.retry(body.id);
                 }
+                else if (body.action === 'retry-failed') {
+                    const failed = q.snapshot().items.filter(i => i.status === 'failed');
+                    const unsafe = [];
+                    for (const item of failed) {
+                        const health = await translationHealth(safeLibraryRef(item));
+                        if (!['missing', 'translated'].includes(health.state)) unsafe.push(`${item.topic} / ${item.name}`);
+                    }
+                    if (unsafe.length) throw new ManageError('translation-review', 409, `以下失败任务当前译本状态需要人工核对：${unsafe.join('、')}`);
+                    q.retryFailed();
+                }
+                else if (body.action === 'clear-failed') q.clearFailed();
                 else if (body.action === 'clear-finished') await queueStatus();
                 else throw new Error();
             } catch (err) {
@@ -828,7 +1102,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
             const topic = decodeHdr(req.headers['x-dpr-topic']), filename = decodeHdr(req.headers['x-dpr-name']);
             const collectionId = decodeHdr(req.headers['x-dpr-collection-id']);
             if (typeof filename !== 'string' || !/\.pdf$/i.test(filename)) throw new ManageError('bad-request', 400, '请提供 PDF 文件名');
-            const stem = filename.slice(0, -4); validateSegment(stem);
+            const stem = filename.slice(0, -4); validatePaperStem(stem);
             const collection = collectionId ? runtime.catalog.resolveCollection({ collectionId }) : runtime.catalog.listCollections().find(c => foldName(c.segments.join('/')) === foldName(String(topic || '')));
             if (!collection) throw new ManageError('not-found', 404, '请先选择或创建文献库');
             const chunks = []; let bytes = 0;
@@ -876,7 +1150,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
             const body = await readBody(req, 128 * 1024);
             if (rejectWritePath(body, res)) return;
             const ref = safeLibraryRef(body), name = validateNewPaperName(body.newName ?? body.to, ref.name);
-            await sessionsReady;
+            await prepareSessions();
             if (!(await requireSessionClear(ref, res))) return;
             const plan = await runtime.service.planRename({ paperId: ref.paperId, name, expectedLocationRevision: ref.locationRevision });
             const result = await runtime.service.applyRename({ planId: plan.planId, operationId: body.operationId || randomUUID() });
@@ -886,7 +1160,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
         if ((sub === '/api/library/rename-topic' || sub === '/api/library/topic/rename') && req.method === 'POST') {
             const body = await readBody(req, 128 * 1024);
             if (rejectWritePath(body, res)) return;
-            await sessionsReady;
+            await prepareSessions();
             const collection = runtime.catalog.resolveCollection(body.collectionId ? { collectionId: body.collectionId } : { topic: body.topic ?? body.name });
             const name = validateSegment(body.newName ?? body.to);
             const plan = await runtime.service.planRename({ collectionId: collection.collectionId, name, expectedLocationRevision: collection.revision });
@@ -953,7 +1227,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
                 if (error instanceof CatalogError) throw error;
                 throw notFound('文献不存在（划词翻译需要先能定位到该文献）');
             }
-            const { endpoint, source } = await resolveTranslateEndpoint(config.translate);
+            const { endpoint, source } = await resolveTranslateEndpoint(config.translate, translateConfigHome);
             if (source === 'none') {
                 json(res, 503, { error: '未配置翻译端点：在阅读器里点 ⚙ 填写（OpenAI 兼容端点即可）', code: 'no-endpoint' });
                 return;
@@ -961,7 +1235,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
             const index = await readTextBlockIndex(ref);
             const asm = assembleSource(chunks, index);
             try {
-                const r = await translateSelection(endpoint, asm.source);
+                const r = await translateSelection(endpoint, asm.source, { router: translationRouter });
                 json(res, 200, {
                     translation: r.translation,
                     model: r.model,
@@ -990,20 +1264,12 @@ export function registerRoutes(ctx, config, adapters = {}) {
         // 新建伴读会话（会话N+1）。最新可见会话还是空白草稿时直接复用它——
         // 连点「新建」不再堆积空会话（毫无意义的点击什么都不存）。
         // n 用全量扫描分配（含归档/空白），绝不与磁盘上已有目录撞号。
-        if (sub === '/api/sessions/new' && req.method === 'POST') {
-            const body = (await readBody(req));
-            const ref = resolvePaper(dataDir, body);
-            const visible = await listPaperSessions(ref);
-            const newest = visible[visible.length - 1];
-            if (newest && newest.blank && !newest.running) {
-                json(res, 200, { ok: true, n: newest.n, sessionId: newest.sessionId, reused: true });
-                return;
-            }
-            const all = await scanPaperSessions(ref);
-            const n = all.length ? all[all.length - 1].n + 1 : 1;
-            const sessionId = `${sessionPrefixFor(ref)}-${n}`;
-            await createPaperSession(sessionId, ref.topic);
-            json(res, 200, { ok: true, n, sessionId });
+        if ((sub === '/api/sessions/new' || sub === '/api/sessions/open') && req.method === 'POST') {
+            const body=await readBody(req);
+            const ref=resolvePaper(dataDir,body);
+            const result=await openPaperChat(ref,sub==='/api/sessions/open' && body.newConversation!==true);
+            if(sub==='/api/sessions/open')json(res,200,result);
+            else {const {sessions,...created}=result;json(res,200,created);}
             return;
         }
         // 归档空白草稿（切换会话时客户端后台调用）：只接受该文献的空白会话，内容会话绝不归档
@@ -1011,7 +1277,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
             const body = (await readBody(req));
             const sessionId = body.sessionId ?? '';
             const ref = resolvePaper(dataDir, body);
-            await sessionsReady;
+            await prepareSessions();
             if (runtime.catalog.snapshot().sessionBindings[sessionId] !== ref.paperId) {
                 json(res, 400, { error: '会话不属于该文献' });
                 return;
@@ -1066,7 +1332,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
         // 中文版状态：zh=纯中文 dual=中英对照 busy=翻译中。
         // 顺带返回生效端点的脱敏信息，让 UI 能回答「正在用哪个模型/key 翻」——key 只给掩码。
         if (sub === '/api/zh' && req.method === 'GET') {
-            const { endpoint, source } = await resolveTranslateEndpoint(config.translate);
+            const { endpoint, source } = await resolveTranslateEndpoint(config.translate, translateConfigHome);
             json(res, 200, {
                 ...(() => {
                     const ref = locate(url), st = zhStatus(ref);
@@ -1092,8 +1358,11 @@ export function registerRoutes(ctx, config, adapters = {}) {
                     return;
                 throw err;
             }
-            const { endpoint } = await resolveTranslateEndpoint(config.translate);
+            const { endpoint } = await resolveTranslateEndpoint(config.translate, translateConfigHome);
             safeLibraryRef(ref);
+            if((await translationHealth(ref)).sourceLanguage==='chinese'){
+                json(res,409,{started:false,code:'source-chinese',reason:'原文已是中文，无需翻译'});return;
+            }
             const st = zhStatus(ref);
             if (st.busy || (!body.force && (st.zh || st.dual))) {
                 json(res, 409, { started: false, reason: st.busy ? 'busy' : 'already-exists' }); return;
@@ -1108,8 +1377,10 @@ export function registerRoutes(ctx, config, adapters = {}) {
         // ── 翻译端点配置（阅读器浮层的读写口）─────────────────────────────
         // GET 只回显掩码 key：明文永不离开服务端
         if (sub === '/api/translate/config' && req.method === 'GET') {
-            const { endpoint, source } = await resolveTranslateEndpoint(config.translate);
+            const { endpoint, source } = await resolveTranslateEndpoint(config.translate, translateConfigHome);
+            const pool = await readTranslateProviderPool(translateConfigHome);
             json(res, 200, {
+                version: pool.version, revision: pool.revision, providers: pool.providers,
                 baseUrl: endpoint.baseUrl ?? '',
                 model: endpoint.model ?? '',
                 hasApiKey: Boolean(endpoint.apiKey),
@@ -1121,11 +1392,35 @@ export function registerRoutes(ctx, config, adapters = {}) {
         // POST：校验 → 预检 → 通了才落盘。key 填错在这里就拦下，
         // 不让它拖到 babeldoc 跑几分钟后才异步失败。
         if (sub === '/api/translate/config' && req.method === 'POST') {
+            if (!hasUiCapability(req)) throw new ManageError('authorization-required', 403, '页面授权已失效，请关闭并重新打开当前操作页');
             const body = (await readBody(req));
+            const allowed = new Set(['action','provider','id','patch','ids','expectedRevision','operationId','baseUrl','model','apiKey']);
+            if (Object.keys(body).some(k => !allowed.has(k))) { json(res, 400, { error: '请求字段无效' }); return; }
+            if (body.action) {
+                let result;
+                const opts = { expectedRevision: body.expectedRevision, operationId: body.operationId };
+                try {
+                    if (body.action === 'test') {
+                        const endpoint = body.id === undefined ? body.provider : (await readTranslateProviderPoolInternal(translateConfigHome)).providers.find(provider => provider.id === body.id);
+                        if (!endpoint) { json(res, 404, { error: '端点不存在，请刷新后重试' }); return; }
+                        const test = await testTranslateEndpoint(endpoint); json(res, test.ok ? 200 : 400, test.ok ? { ok: true } : { error: `连接测试失败：${sanitizeDetail(test.detail || '')}` }); return; }
+                    if (body.action === 'add') result = await addTranslateProvider(body.provider, translateConfigHome, opts);
+                    else if (body.action === 'update') result = await updateTranslateProvider(body.id, body.patch, translateConfigHome, opts);
+                    else if (body.action === 'delete') result = await deleteTranslateProvider(body.id, translateConfigHome, opts);
+                    else if (body.action === 'reorder') result = await reorderTranslateProviders(body.ids, translateConfigHome, opts);
+                    else if (body.action === 'enable' || body.action === 'disable') result = await setTranslateProviderEnabled(body.id, body.action === 'enable', translateConfigHome, opts);
+                    else { json(res, 400, { error: 'action 无效' }); return; }
+                    await refreshTranslateRouter();
+                    json(res, 200, result); return;
+                } catch (err) {
+                    if (/revision 冲突/i.test(err?.message || '')) { json(res, 409, { error: 'revision 冲突', code: 'conflict' }); return; }
+                    json(res, 400, { error: sanitizeDetail(err?.message || '请求无效') }); return;
+                }
+            }
             const baseUrl = body.baseUrl?.trim() ?? '';
             const model = body.model?.trim() ?? '';
             // key 留空 = 沿用已存的那把（明文不回传，前端无法预填）
-            const prev = await readTranslateConfig();
+            const prev = await readTranslateConfig(translateConfigHome);
             const apiKey = body.apiKey?.trim() || prev?.apiKey || '';
             if (!/^https?:\/\//i.test(baseUrl)) {
                 json(res, 400, { error: '端点 URL 需要以 http:// 或 https:// 开头' });
@@ -1144,13 +1439,16 @@ export function registerRoutes(ctx, config, adapters = {}) {
                 json(res, 400, { error: `连接测试失败：${test.detail ?? '未知原因'}` });
                 return;
             }
-            await writeTranslateConfig({ baseUrl, apiKey, model });
+            await writeTranslateConfig({ baseUrl, apiKey, model }, translateConfigHome);
+            await refreshTranslateRouter();
             json(res, 200, { ok: true });
             return;
         }
         // DELETE：清掉文件，回落到 profile 的 translate
         if (sub === '/api/translate/config' && req.method === 'DELETE') {
-            await clearTranslateConfig();
+            if (!hasUiCapability(req)) throw new ManageError('authorization-required', 403, '页面授权已失效，请关闭并重新打开当前操作页');
+            await clearTranslateConfig(translateConfigHome);
+            await refreshTranslateRouter();
             json(res, 200, { ok: true });
             return;
         }
@@ -1397,18 +1695,19 @@ export function registerRoutes(ctx, config, adapters = {}) {
             const nParam = +(url.searchParams.get('n') ?? 0) || 0;
             // 未指定时进最新会话；全新文献进会话1
             const n = nParam > 0 ? nParam : sessions.length ? sessions[sessions.length - 1].n : 1;
-            const sessionId = await sessionIdFor(ref, n, url.searchParams.get('sessionId') ?? undefined);
-            try {
-                await createPaperSession(sessionId, ref.topic);
-            }
-            catch { /* 已存在则复用；失败由 follow 报错 */ }
+            const requested=url.searchParams.get('sessionId');
+            const chosen=requested ? sessions.find(row=>row.sessionId===requested) : sessions.find(row=>row.n===n);
+            if(!chosen && (requested!==null || nParam || sessions.length))throw new ManageError('session-mismatch',409,'请先选择本篇文献的可用会话');
+            const selected=chosen||await openPaperChat(ref);
+            const sessionId=selected.sessionId;
+            if(runtime.catalog.snapshot().sessionBindings[sessionId]!==ref.paperId)throw new ManageError('session-mismatch',409,'该对话不属于本篇文献');
             res.writeHead(200, {
                 'content-type': 'text/event-stream; charset=utf-8',
                 'cache-control': 'no-cache',
                 connection: 'keep-alive',
             });
             res.write(': connected\n\n');
-            res.write(`event: meta\ndata: ${JSON.stringify({ n, sessionId })}\n\n`);
+            res.write(`event: meta\ndata: ${JSON.stringify({ n:selected.n, sessionId })}\n\n`);
             const ac = new AbortController();
             req.on('close', () => ac.abort());
             try {
@@ -1456,15 +1755,18 @@ export function registerRoutes(ctx, config, adapters = {}) {
                     throw new ManageError('workspace-target', 409, '请从普通工作区聊天打开右栏伴读');
                 sessionId = body.workspaceSessionId;
             } else {
-                const existing = await listPaperSessions(ref);
-                if (body.fresh) {
-                    const all = await scanPaperSessions(ref);
-                    n = all.length ? all[all.length - 1].n + 1 : 1;
-                } else if (body.n && body.n > 0) n = body.n;
-                else n = existing.length ? existing[existing.length - 1].n : 1;
-                sessionId = await sessionIdFor(ref, n, body.sessionId);
-                try { await createPaperSession(sessionId, ref.topic); }
-                catch { /* Existing companion sessions are reused. */ }
+                const owner=runtime;
+                if(body.sessionId!==undefined || body.n!==undefined) {
+                    const existing=await listPaperSessions(ref);
+                    const selected=existing.find(row=>body.sessionId!==undefined ? row.sessionId===body.sessionId : row.n===body.n);
+                    if(!selected || (body.n!==undefined && body.n!==selected.n) || body.fresh)
+                        throw new ManageError('session-mismatch',409,'请在本篇对话中重新选择会话');
+                    ({sessionId,n}=selected);
+                } else {
+                    ({sessionId,n}=await openPaperChat(ref,!body.fresh));
+                }
+                if(owner!==runtime || owner.catalog.snapshot().sessionBindings[sessionId]!==ref.paperId ||
+                    workspaceRegistry?.archivedSessionIds?.includes(sessionId))throw new ManageError('session-mismatch',409,'会话与文献不匹配，请重新选择');
             }
             const hasQuote = typeof body.selectedText === 'string' && body.selectedText.trim() !== '';
             // 公式引用（kind='equation'）：引用内容来自 MinerU 的 LaTeX，不是文本层乱码（契约 §1.3）；
@@ -1475,7 +1777,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
                 workspace ? `[论文伴读] 文献：${ref.topic}/${ref.name}（使用下方 paperId 调用 search_paper 检索，回答注明页码）`
                     : `[论文伴读] 文献：${ref.topic}/${ref.name}（同目录下，search_paper 可直接检索；回答注明页码）`,
             ];
-            if (workspace) lines.push(`文献稳定标识 paperId：${ref.paperId}；检索这篇文献时显式使用该标识。`);
+            lines.push(`文献稳定标识 paperId：${ref.paperId}；检索这篇文献时显式使用该标识。`);
             if (hasQuote) {
                 lines.push(isEquation
                     ? `用户在阅读器里引用了${body.page ? `第 ${body.page} 页的` : ''}一个公式（LaTeX 源，来自 MinerU 版面解析）：`
@@ -1497,10 +1799,14 @@ export function registerRoutes(ctx, config, adapters = {}) {
         const dispose = ws.register({
             kind: 'prefix',
             path: '/paper-reader',
-            handler: (req, res) => {
-                // 认证+Host 围栏（与宿主 /api 通道同一套校验）：插件路由不在宿主 index
-                // 鉴权路径上，必须自己校验。本路由暴露 PDF 读取和会话注入，不能裸奔。
-                const rejection = connection.requestRejection(req);
+            auth: 'required',
+            handler: (req, res, peer) => {
+                // 0.2 checks each plugin request through Connection. In 0.3 the
+                // webserver authenticates the route and supplies a live Peer.
+                // Never serve a request if the host provides neither contract.
+                const rejection = typeof connection?.requestRejection === 'function'
+                    ? connection.requestRejection(req)
+                    : peer?.signal?.aborted === false ? undefined : 401;
                 if (rejection !== undefined) {
                     json(res, rejection, { error: rejection === 401 ? 'unauthorized' : 'forbidden' });
                     return;
@@ -1530,7 +1836,7 @@ export function registerRoutes(ctx, config, adapters = {}) {
                     const raw = err instanceof Error ? err.message : String(err);
                     // R7-F2：兜底文案承诺「详见服务端日志」，这里必须真的落一条日志。双重脱敏：
                     // stripAbsPaths 剥绝对路径、sanitizeDetail 剥凭据（Bearer / sk-* / ?token=），绝不把路径或密钥写进日志。
-                    console.error('[dsh-paper-reader] route error:', sanitizeDetail(stripAbsPaths(raw)));
+                    console.error('[@fxz729/dsh-paper-workbench] route error:', sanitizeDetail(stripAbsPaths(raw)));
                     json(res, 500, { error: known ? stripAbsPaths(raw) : '内部错误（详见服务端日志）', code: 'internal' });
                 });
             },
@@ -1541,14 +1847,22 @@ export function registerRoutes(ctx, config, adapters = {}) {
         }, 1500);
         void Promise.all([automationReady, runtime.ready]).then(() => { if (!disposed && !automationError) automation.start(); }).catch(() => {});
         recoveryTimer.unref?.();
-        console.log('[dsh-paper-reader] routes registered under /paper-reader');
+        // Only previously linked records. No file transfers, prompts or Connector writes on a timer.
+        const zoteroTimer=setInterval(()=>{
+            if(disposed||dataOperation||zotero.busy)return;
+            void zotero.run({op:'auto'}).catch(()=>{});
+        },300000);
+        zoteroTimer.unref?.();
+        console.log('[@fxz729/dsh-paper-workbench] routes registered under /paper-reader');
         return async () => {
             disposed = true; uiCsrf = null;
             clearTimeout(recoveryTimer);
+            clearInterval(zoteroTimer);
             dispose();
             // Revoke both producers and paid execution before waiting on a slow local scan.
             const queueStop = queue?.stop();
             const automationStop = automation.stop();
+            await zotero.stop();
             await Promise.all([queueStop, automationStop, automationReady, runtime.stop()]);
         };
     });

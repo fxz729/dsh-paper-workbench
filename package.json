@@ -1,7 +1,7 @@
 {
   "name": "@fxz729/dsh-paper-workbench",
-  "version": "1.0.1",
-  "description": "DSH 文献工作台：嵌套文献库、文献管理工具、PDF 阅读、原生 AI 伴读、翻译与可选手写墨迹。",
+  "version": "1.2.1",
+  "description": "DSH 文献工作台 · 文献库、PDF 阅读、按篇对话、批量翻译与批注",
   "license": "MIT",
   "type": "module",
   "author": "fxz729",
@@ -18,7 +18,7 @@
   "homepage": "https://github.com/fxz729/dsh-paper-workbench#readme",
   "engines": {
     "node": ">=24.9.0",
-    "dsh": "0.2.2-rc.1"
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || 0.3.0-rc.1"
   },
   "main": "./dist/index.js",
   "exports": {
@@ -43,9 +43,14 @@
     },
     "client": {
       "inject": [
-        "@deepseek-ai/dsh-client-runtime",
-        "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-locale"
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-typert-registry"
       ],
       "platform": "web"
     }
@@ -58,7 +63,8 @@
     "check:package": "node scripts/check-package.mjs",
     "pack:release": "node scripts/pack-release.mjs",
     "smoke:install": "node scripts/smoke-install.mjs",
-    "check:public": "node scripts/check-public-content.mjs"
+    "check:public": "node scripts/check-public-content.mjs",
+    "test:ui": "node --test tests/batch-identity.test.mjs tests/details-ui.test.mjs"
   },
   "keywords": [
     "dsh-plugin",
@@ -77,7 +83,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.1"
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.1 || 0.2.2-rc.5 || 0.3.0-rc.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

@@ -4,6 +4,25 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { validateLegacySegments, validateLegacySegment } from './collection-paths.js';
 const states = new Set(['queued', 'running', 'done', 'failed', 'skipped']);
+const specificFailures = Object.freeze({
+    'ocr-required': '图片 PDF 需要本地 OCR，缺少英文识别数据',
+    'ocr-no-text': '本地 OCR 未识别到文字，请检查扫描清晰度',
+    'ocr-failed': '本地 OCR 执行失败，请检查原 PDF 和 OCR 环境',
+    'translation-incomplete': '翻译服务返回了空段落，译本未保存',
+});
+const genericFailure = '翻译未完成，请检查文件和端点后重试';
+const upstreamFailure = '上游翻译服务连续返回 5xx（如 502），队列已暂停；请确认服务恢复后手动继续';
+/** 失败分类：队列文件长期留在磁盘上，只能落“哪一类问题”，绝不能回显上游原文（可能夹带凭据）。 */
+function failureHint(error) {
+    const detail = typeof error?.message === 'string' ? error.message : '';
+    if (/no paragraphs|contains no paragraph/i.test(detail)) return '：这份 PDF 没有可提取的文字（可能是扫描件），需要先 OCR 再翻译';
+    if (/api[ _-]?key|apikey|unauthor|401|403/i.test(detail)) return '：端点鉴权失败，请检查模型与密钥';
+    if (/ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|fetch failed|socket hang up/i.test(detail)) return '：连不上翻译端点，请检查网络与地址';
+    if (/timeout|timed out|超时/i.test(detail)) return '：翻译超时，可降低并发后重试';
+    if (/OOL_MAX_WORKERS|parse_args|usage:|unrecognized arguments/i.test(detail)) return '：翻译引擎参数被拒绝，请更新插件后重试';
+    if (/model|模型/i.test(detail)) return '：翻译模型不可用，请检查模型名';
+    return '';
+}
 function validRef(ref) {
     const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
     if (!ref || typeof ref.topic !== 'string') throw new Error('文献引用无效');
@@ -28,7 +47,7 @@ export class TranslationQueue {
                 if (typeof i.id !== 'string' || ids.has(i.id) || !states.has(i.status)) throw new Error('翻译队列文件无效');
                 ids.add(i.id);
                 // An interrupted document restarts through the engine's cache and output check.
-                return { ...ref, id: i.id, ...(i.automatic === true ? { automatic: true, ...(/^[a-f0-9]{64}$/.test(i.sourceSignature || '') ? { sourceSignature: i.sourceSignature } : {}) } : {}), status: i.status === 'running' ? 'queued' : i.status, force: i.status !== 'running' && i.force === true, createdAt: i.createdAt, ...(i.status === 'failed' ? { error: typeof i.error === 'string' && i.error.startsWith('上游翻译服务连续返回 5xx') ? '上游翻译服务连续返回 5xx（如 502），队列已暂停；请确认服务恢复后手动继续' : '翻译未完成，请检查文件和端点后重试' } : {}) };
+                return { ...ref, id: i.id, ...(i.automatic === true ? { automatic: true, ...(/^[a-f0-9]{64}$/.test(i.sourceSignature || '') ? { sourceSignature: i.sourceSignature } : {}) } : {}), status: i.status === 'running' ? 'queued' : i.status, force: i.status !== 'running' && i.force === true, createdAt: i.createdAt, ...(i.status === 'failed' ? { error: i.error === upstreamFailure || Object.values(specificFailures).includes(i.error) ? i.error : genericFailure } : {}) };
             }) };
         }
         this.lockFile = file + '.lock';
@@ -82,12 +101,26 @@ export class TranslationQueue {
         this.kick();
         return { added, ...this.snapshot() };
     }
-    pause() { this.state.paused = true; this.persist(); }
-    resume() { if (this.stopped) return; this.state.paused = false; this.persist(); this.kick(); }
+    pause() { const previous = this.snapshot(); this.state.paused = true; try { this.persist(); } catch (error) { this.state = previous; throw error; } }
+    resume() { if (this.stopped) return; const previous = this.snapshot(); this.state.paused = false; try { this.persist(); } catch (error) { this.state = previous; throw error; } this.kick(); }
     retry(id) {
         const item = this.state.items.find(i => i.id === id);
         if (!item || item.status !== 'failed') throw new Error('只能重试失败任务');
-        item.status = 'queued'; delete item.error; this.persist(); this.kick();
+        const previous = this.snapshot();
+        item.status = 'queued'; delete item.error;
+        try { this.persist(); } catch (error) { this.state = previous; throw error; }
+        this.kick();
+    }
+    retryFailed() {
+        const previous = this.snapshot();
+        this.state.items = this.state.items.map(item => item.status === 'failed' ? (({ error, ...rest }) => ({ ...rest, status: 'queued' }))(item) : item);
+        try { this.persist(); } catch (error) { this.state = previous; throw error; }
+        this.kick();
+    }
+    clearFailed() {
+        const previous = this.state.items;
+        this.state.items = previous.filter(item => item.status !== 'failed');
+        try { this.persist(); } catch (error) { this.state.items = previous; throw error; }
     }
     clearFinished(verifiedIds = []) {
         this.removeVerifiedFinished(verifiedIds);
@@ -109,7 +142,14 @@ export class TranslationQueue {
         while (!this.stopped && !this.state.paused) {
             const item = this.state.items.find(i => i.status === 'queued');
             if (!item) break;
-            item.status = 'running'; this.persist();
+            const beforeRunning = this.snapshot();
+            item.status = 'running';
+            try { this.persist(); } catch (error) {
+                this.state = beforeRunning;
+                this.state.paused = true;
+                throw error;
+            }
+            const persistedBeforeTask = this.snapshot();
             const abort = new AbortController(); this.active = abort;
             try {
                 const result = await this.execute(structuredClone(item), abort.signal);
@@ -122,12 +162,25 @@ export class TranslationQueue {
             } catch (error) {
                 item.status = this.stopped ? 'queued' : 'failed';
                 if (!this.stopped && error?.code === 'upstream-unavailable') {
-                    item.error = '上游翻译服务连续返回 5xx（如 502），队列已暂停；请确认服务恢复后手动继续';
+                    item.error = upstreamFailure;
                     this.state.paused = true;
-                } else if (!this.stopped) item.error = '翻译未完成，请检查文件和端点后重试';
+                } else if (!this.stopped) {
+                    item.error = Object.hasOwn(specificFailures, error?.code)
+                        ? specificFailures[error.code]
+                        : `翻译未完成${failureHint(error)}，请检查文件和端点后重试`;
+                }
             } finally {
                 this.active = null;
-                this.persist();
+                try { this.persist(); } catch (error) {
+                    const failed = item.status === 'failed';
+                    const itemError = item.error;
+                    this.state = persistedBeforeTask;
+                    const current = this.state.items.find(i => i.id === item.id);
+                    if (current) { current.status = failed ? 'failed' : 'queued'; if (failed && itemError) current.error = itemError; }
+                    this.state.paused = true;
+                    try { this.persist(); } catch { /* Preserve the original failure and keep the queue paused. */ }
+                    throw error;
+                }
             }
         }
     }

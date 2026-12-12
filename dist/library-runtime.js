@@ -246,6 +246,7 @@ export function createPaperRuntime(dataDir, config = {}, adapters = {}) {
         // A damaged qualification ledger closes automatic authority, while local library work stays available.
         try { await observer.initialize(); observerReady = true; } catch { observerReady = false; }
         await service.initialize();
+        if (observerReady && typeof observer.recoverBaseline === 'function') { try { await observer.recoverBaseline(); } catch { /* keep local catalog available on recovery failure */ } }
         open(); return runtime;
     })();
     // Callers await the same promise; prevent unobserved initialization rejections at plugin registration.

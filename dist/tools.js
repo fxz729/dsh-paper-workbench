@@ -360,7 +360,7 @@ export function registerTools(ctx, config, {runtimeFactory=getPaperRuntime}={}) 
             if (!wideRecall)
                 hits = hits.slice(0, k);
             if (embedding.degraded) {
-                console.warn('[dsh-paper-reader] 嵌入检索降级为纯关键词:', embedding.degraded);
+                console.warn('[@fxz729/dsh-paper-workbench] 嵌入检索降级为纯关键词:', embedding.degraded);
             }
             let reranked = false;
             if (rerankClient && hits.length > k) {
@@ -370,7 +370,7 @@ export function registerTools(ctx, config, {runtimeFactory=getPaperRuntime}={}) 
                 }
                 catch (e) {
                     // 超预算/网络/鉴权任何失败都退回关键词 top-k（结果已算好，零成本降级）
-                    console.warn('[dsh-paper-reader] 检索重排失败，退回关键词排序:', e);
+                    console.warn('[@fxz729/dsh-paper-workbench] 检索重排失败，退回关键词排序:', e);
                     hits = hits.slice(0, k);
                 }
             }

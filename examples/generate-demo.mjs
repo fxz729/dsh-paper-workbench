@@ -42,6 +42,14 @@ export function createDemoPdf({title='Reproducible Research, One Paper at a Time
   const stream=commands.join('\n'),content=add('<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'\nendstream');kids.push(add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+content+' 0 R >>'));
  }
  objects[1]='<< /Type /Pages /Count '+kids.length+' /Kids ['+kids.map(id=>id+' 0 R').join(' ')+'] >>';
+ // Three internal destinations exercise the real PDF.js outline reader.
+ const outlines=objects.length+1;
+ objects[0]='<< /Type /Catalog /Pages 2 0 R /Outlines '+outlines+' 0 R >>';
+ add('<< /Type /Outlines /First '+(outlines+1)+' 0 R /Last '+(outlines+kids.length)+' 0 R /Count '+kids.length+' >>');
+ for(const [i,id] of kids.entries()){
+  const prev=i>0?' /Prev '+(outlines+i)+' 0 R':'',next=i<kids.length-1?' /Next '+(outlines+i+2)+' 0 R':'';
+  add('<< /Parent '+outlines+' 0 R /Title ('+escapePdf(pages[i][0])+') /Dest ['+id+' 0 R /Fit]'+prev+next+' >>');
+ }
  let result='%PDF-1.7\n% public deterministic demo\n';const offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(Buffer.byteLength(result));result+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
  const xref=Buffer.byteLength(result);result+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';return Buffer.from(result,'ascii');
 }

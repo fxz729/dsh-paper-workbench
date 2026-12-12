@@ -38,9 +38,9 @@ test('unknown or companion target and mixed navigation parameters never redirect
 test('a dock page whose target was archived or removed never falls back to another conversation',async t=>{
  const f=await fixture(t),token=await f.capability(),args={paperId:f.paper.paperId,workspaceSessionId:'ordinary-chat',question:'Explain'},headers={'x-dpr-ui-csrf':token};
  f.rows.find(row=>row.sessionId==='ordinary-chat').archived=true;
- assert.equal((await f.request('/api/ask',args,headers)).status,404);
+ const archived=await f.request('/api/ask',args,headers); assert.equal(archived.status,404,JSON.stringify(archived.value));
  f.rows.splice(f.rows.findIndex(row=>row.sessionId==='ordinary-chat'),1);
- assert.equal((await f.request('/api/ask',args,headers)).status,404);
+ const removed=await f.request('/api/ask',args,headers); assert.equal(removed.status,404,JSON.stringify(removed.value));
  assert.equal(f.prompts.length,0);assert.equal(f.creates.length,0);
 });
 test('ordinary reader HTML does not carry the workspace prompt capability',async t=>{

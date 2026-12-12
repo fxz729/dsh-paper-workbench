@@ -81,7 +81,7 @@ test('registration arguments are detached before first await and changed stat/ha
 
 test('unsupported raw names, translated variants, corrupt header and oversized source remain untouched', async t => {
     const f = await fixture(t);
-    for (const name of ['.Hidden', 'bad..name', 'x'.repeat(121), 'Paper-zh']) { const args = await add(f, ['Existing'], name); await assert.rejects(f.service.registerExisting(args, f.proof(args, 'live', 3)), code('needs-review')); assert.ok(existsSync(join(f.root, 'Existing', name + '.pdf'))); }
+    for (const name of ['.Hidden', 'bad..name', 'x'.repeat(201), 'Paper-zh']) { const args = await add(f, ['Existing'], name); await assert.rejects(f.service.registerExisting(args, f.proof(args, 'live', 3)), code('needs-review')); assert.ok(existsSync(join(f.root, 'Existing', name + '.pdf'))); }
     for (const [index, content] of ['not a PDF', '%PDF-', '%PDF-junk' + '.'.repeat(150)].entries()) {
         const name = 'Header' + index; await writeFile(join(f.root, 'Existing', name + '.pdf'), content); const args = await observed(f, ['Existing'], name);
         await assert.rejects(f.service.registerExisting(args, f.proof(args, 'live', 7)), code('pdf-invalid'));
@@ -177,3 +177,14 @@ test('catalog-commit crash registration replays original PID and qualification w
     const source = join(f.root, 'New', 'Child', 'Crash.pdf'), before = sha(await readFile(source)); await f.service.initialize();
     const result = await f.service.registerExisting(args, f.proof(args, 'live', 99)); assert.equal(result.eligibility.observedPolicyEpoch, 3); assert.equal(sha(await readFile(source)), before); assert.equal(f.catalog.snapshot().ingestSeq, 1); assert.equal(f.events.length, 1);
 });
+
+test('long titles from existing documents are legal through 200 UTF-16 units', async t => {
+ const f=await fixture(t)
+ for (const n of [121,156,200]) {
+    const name='x'.repeat(n), args=await add(f,['Existing'],name)
+    const result=await f.service.registerExisting(args,f.proof(args))
+    assert.equal(result.created,true)
+    assert.equal(result.entity.name,name)
+    assert.equal(await readFile(join(f.root,'Existing',name+'.pdf'),'utf8'),pdf(name))
+ }
+})

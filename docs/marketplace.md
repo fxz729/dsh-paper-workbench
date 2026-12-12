@@ -1,6 +1,16 @@
-# 安装、Release 与自定义插件索引
+# 分发渠道
 
-[返回首页](<../README.md>)
+[下载 Windows 版](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.2.1/DSH-Paper-Workbench-1.2.1-Windows.zip) · [插件 tgz](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.2.1/fxz729-dsh-paper-workbench-1.2.1.tgz) · [使用与更新](install.md)
+
+自定义索引固定到已验证的代码提交。支持添加自定义源的 DSH 版本可使用以下地址。
+
+```text
+https://raw.githubusercontent.com/fxz729/dsh-paper-workbench/main/marketplace/index.json
+```
+
+添加后刷新，核对作者 fxz729、包名 `@fxz729/dsh-paper-workbench` 和版本 1.2.1。不同宿主的索引缓存与兼容性筛选可能影响展示。可直接使用上面的安装包。自定义索引不代表官方市场收录。
+
+## 早期发行记录
 
 ## 版本与发布渠道
 

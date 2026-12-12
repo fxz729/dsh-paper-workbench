@@ -4,7 +4,7 @@ import { lstat, open, readFile, rename, unlink, link } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { canonicalRoot, validateSegment } from './collection-paths.js';
+import { canonicalRoot, validatePaperStem, validateSegment } from './collection-paths.js';
 import { matchArtifactName } from './library-manage.js';
 
 export const JOURNAL_FILENAME = '.dpr-library-journal.json';
@@ -73,7 +73,7 @@ function validate(state, rootIdentity) {
         if (op.kind === 'rename' && (!plain(plan) || plan.entityId !== op.entityId || !['paper', 'collection'].includes(plan.kind)
             || !Array.isArray(plan.files) || !Array.isArray(plan.dirs) || digest(JSON.stringify(ordered({ files: plan.files, dirs: plan.dirs }))) !== plan.sourceRevision)) bad();
         if (op.kind === 'rename') {
-            try { validateSegment(plan.newName); } catch { bad(); }
+            try { (plan.kind === 'paper' ? validatePaperStem : validateSegment)(plan.newName); } catch { bad(); }
             if (!Array.isArray(plan.oldSegments) || typeof plan.oldName !== 'string') bad();
             const directory = plan.oldSegments.join('/');
             if (plan.kind === 'paper') for (const file of plan.files) {

@@ -135,14 +135,14 @@ async function localPDF(file) {
                 if (!Number.isInteger(doc.numPages) || doc.numPages < 1) throw new Error('No pages');
                 const texts = [];
                 // Endpoints validate actual page content; first three pages provide conservative language evidence.
-                for (const n of new Set([1, Math.min(2, doc.numPages), Math.min(3, doc.numPages), doc.numPages])) {
+                for (const n of new Set([1, Math.min(2, doc.numPages), Math.min(3, doc.numPages), doc.numPages, Math.ceil(doc.numPages/2)])) {
                     const page = await doc.getPage(n);
                     await page.getOperatorList();
                     const content = await page.getTextContent();
                     texts.push(content.items.map(i => typeof i.str === 'string' ? i.str : '').join(' '));
                     page.cleanup();
                 }
-                value = { state: 'valid', text: texts.join('\n'), fingerprint };
+                value = { state: 'valid', text: texts.slice(0,4).join('\n'), samples:texts, fingerprint };
             }
         } catch (e) {
             value = { state: ['InvalidPDFException', 'FormatError'].includes(e?.name) || /No pages/.test(e?.message || '') ? 'invalid' : 'unknown' };
@@ -171,7 +171,9 @@ async function inspectTranslation(ref, expectedSourceSignature) {
     const result = { state: 'unknown', zh: false, dual: false };
     if (typeof ref?.pdfPath !== 'string' || (expectedSourceSignature !== undefined && !/^[a-f0-9]{64}$/.test(expectedSourceSignature))) return result;
     const original = await localPDF(ref.pdfPath);
+    result.reviewRevision = reviewRevision([original]);
     if (original.state !== 'valid') return result;
+    result.sourceLanguage = sourceLanguage(original);
     const source = original.fingerprint;
     // Listing polls reuse the parsed SHA256 only while full stat identity is unchanged.
     // Fresh byte hashing remains mandatory at watcher/queue financial authority gates.
@@ -183,6 +185,7 @@ async function inspectTranslation(ref, expectedSourceSignature) {
     try { location = await readRelationship(ref); } catch { return result; }
     const stem = ref.pdfPath.slice(0, -extname(ref.pdfPath).length);
     const [zh, dual] = await Promise.all([localPDF(stem + '-zh.pdf'), localPDF(stem + '-dual.pdf')]);
+    result.reviewRevision = reviewRevision([original,zh,dual]);
     result.zh = zh.state === 'valid'; result.dual = dual.state === 'valid';
     if (result.zh || result.dual) {
         const old = location.old;
@@ -199,12 +202,43 @@ async function inspectTranslation(ref, expectedSourceSignature) {
         }
         if (!await stableSource()) return {state:'unknown',zh:false,dual:false};
     } else result.state = [zh.state, dual.state].includes('unknown') ? 'unknown' : [zh.state, dual.state].includes('invalid') ? 'invalid' : 'missing';
+    if(result.state==='missing' && !await stableSource())return {state:'unknown',zh:false,dual:false};
     return result;
+}
+// Acknowledging an alert is local UI state. Invalidate only for new evidence,
+// never silence an alert for a replacement PDF or a different failed output.
+function reviewRevision(parts) {
+    return createHash('sha256').update(JSON.stringify(parts.map(x=>[x.state,x.fingerprint || x.statSignature]))).digest('hex').slice(0,32);
+}
+export function classifySourceSamples(samples) {
+    const pages=samples.map(text=>{
+        const t=text.normalize('NFKC'), letters=(t.match(/\p{L}/gu)||[]).length;
+        const han=(t.match(/\p{Script=Han}/gu)||[]).length;
+        const kana=(t.match(/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)||[]).length;
+        return {letters,han,kana,t};
+    });
+    const sum=key=>pages.reduce((n,p)=>n+p[key],0);
+    const total=sum('letters'),han=sum('han');
+    if(!total)return 'unknown';
+    const dense=pages.filter(p=>p.han>=55 && p.han/p.letters>=0.42 && p.kana/p.letters<0.02);
+    if(sum('kana')/total<0.02 && ((han>=80 && han/total>=0.32) ||
+        (han>=24 && han/total>=0.62) || dense.length>=2))return 'chinese';
+    // A mixed-language sample or a scan needs review, not a paid guess.
+    const text=pages.map(p=>p.t).join('\n');
+    const words=text.toLowerCase().match(/[a-z]{2,}/g) || [];
+    const common=new Set('the of and to in is for that with as are this we be by an on from which these have has was were not can our it its at or their using'.split(' '));
+    if(total>=180 && (text.match(/[a-zA-Z]/g)||[]).length/total>.90 && words.length>=28 &&
+       new Set(words.filter(w=>common.has(w))).size>=5 && dense.length<2)return 'english';
+    return 'unknown';
+}
+function sourceLanguage(pdf) {
+    return pdf.language??(pdf.language=classifySourceSamples(pdf.samples || [pdf.text]));
 }
 export async function detectPaperLanguage(ref) {
     if (typeof ref?.pdfPath !== 'string') return 'unknown';
     const pdf = await localPDF(ref.pdfPath);
     if (pdf.state !== 'valid') return 'unknown';
+    if (sourceLanguage(pdf)==='chinese') return 'other';
     const text = pdf.text.normalize('NFKC');
     const letters = text.match(/\p{L}/gu) || [];
     if (letters.length < 300) return 'unknown';
@@ -215,4 +249,49 @@ export async function detectPaperLanguage(ref) {
     const hits = words.filter(w => common.has(w));
     if (ascii >= 0.97 && words.length >= 60 && hits.length / words.length >= 0.12 && new Set(hits).size >= 9) return 'english';
     return 'unknown';
+}
+
+// Display-only cache. Never used to authorize queueing, charging, or a PDF write.
+// Compare the three current files with a previously verified health record.
+// Do not instantiate three PDF renderers just to list one unchanged paper.
+const summaries=new Map();
+async function stampForList(file) {
+    try { return signature(await safeStat(file)); }
+    catch(e){ if(e.code==='ENOENT')return 'missing'; throw e; }
+}
+export async function displayHealth(ref) {
+    const source=ref.pdfPath, stem=source.slice(0,-extname(source).length);
+    const files=[source,stem+'-zh.pdf',stem+'-dual.pdf'];
+    const stamps=await Promise.all(files.map(stampForList));
+    if(stamps[0]==='missing')return {state:'unknown',zh:false,dual:false};
+    const identity=stamps.join('|');
+    const previous=summaries.get(source);
+    if(previous?.identity===identity && previous.until>Date.now())return previous.result;
+    let result;
+    if(stamps[1]!=='missing'||stamps[2]!=='missing'){
+        const {old}=await readRelationship(ref);
+        if(old){
+            const expected=[old.source,...old.outputs];
+            const hashes=[];
+            for(let i=0;i<files.length;i++) {
+                if(stamps[i]==='missing'){hashes.push('missing');continue;}
+                if(!/^[a-f0-9]{64}$/.test(expected[i]))break;
+                const digest=await sourceFingerprint({pdfPath:files[i]});
+                if(digest!==expected[i])break;
+                hashes.push(digest);
+            }
+            if(hashes.length===3 && hashes.every((digest,i)=>digest===expected[i])){
+                result={state:'translated',zh:hashes[1]!=='missing',dual:hashes[2]!=='missing',
+                    reviewRevision:reviewRevision(hashes.map(fingerprint=>({state:fingerprint==='missing'?'missing':'valid',fingerprint})))};
+            }
+        }
+    }
+    if(!result)result=await translationHealth(ref);
+    const after=await Promise.all(files.map(stampForList));
+    if(after.join('|')!==identity)return {state:'unknown',zh:false,dual:false};
+    if(result.state!=='unknown'){
+        summaries.set(source,{identity,result,until:Date.now()+300000});
+        if(summaries.size>3000)summaries.delete(summaries.keys().next().value);
+    }
+    return result;
 }

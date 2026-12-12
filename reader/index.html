@@ -1,15 +1,16 @@
 <!DOCTYPE html>
 <html lang="zh">
 <head>
+<meta name="dpr-annotations" content="__DPR_ANNOTATIONS__">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="dpr-ui-csrf" content="__DPR_UI_CSRF__">
-<title>论文伴读 · dsh-paper-reader</title>
+<title>文献工作台</title>
 <!-- pdf.js 6.x 本地 vendor（不再走 CDN）：3.11 的字体解析对 babeldoc 嵌入的 CID 字体会回退成黑体。
      不用 <script type="module">：module 是 defer 语义（整页解析完 + 458KB 拉取编译完才执行），
      而底部经典脚本在解析期就开跑 bootstrap()，库里有论文时先到 loadPdf，此刻 window.pdfjsLib
      还没就绪 → "pdfjsLib is not defined"。改为经典脚本里动态 import()（见 ensurePdfjs），顺序有保证。 -->
-<!-- KaTeX 0.16.22 本地 vendor（数学渲染；论文伴读是**离线场景**，绝不引 CDN）。
+<!-- KaTeX 0.16.22 本地 vendor（数学渲染；文献工作台是**离线场景**，绝不引 CDN）。
      经典脚本：页面解析期同步设置 window.katex；缺失时渲染路径会**降级**为原始 LaTeX（见 trRenderBody）。
      体积与来源见 reader/vendor/katex.NOTICE.md。 -->
 <link rel="stylesheet" href="/paper-reader/vendor/katex.min.css">
@@ -20,6 +21,7 @@
     --bg: #f6f7f9; --panel: #ffffff; --border: #e2e5ea; --text: #24292f;
     --text-2: #656d76; --accent: #0969da; --accent-soft: rgba(9,105,218,.12);
     --hl: rgba(255, 196, 0, .55);
+    --reader-menu-accent: #315b46; --reader-menu-panel: #fcfdf9; --reader-menu-line: #dbe4d8; --reader-menu-wash: #edf3eb; --reader-menu-ink: #2a4032;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -60,6 +62,43 @@
   #pdf-path:hover { color: var(--accent); }
   /* 窄列（<560px）：版本号让位——它只是排障辅助信息 */
   @media (max-width: 560px) { #ver { display: none; } }
+
+  /* 工作菜单：纸页与墨绿，原控件只移动节点，读写逻辑保持原位。 */
+  #bar { --accent: var(--reader-menu-accent); --accent-soft: var(--reader-menu-wash); background: var(--reader-menu-panel); border-color: var(--reader-menu-line); color: var(--reader-menu-ink); gap: 7px; }
+  #bar .spacer { display: none; }
+  #bar [hidden] { display: none !important; }
+  #bar #status { flex: 1 1 100px; color: inherit; }
+  .dock-reader-navigation,.dock-reader-nav,.dock-reader-zoom { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .dock-reader-navigation { flex-wrap: wrap; }
+  #dock-reader-more { flex: none; margin-left: auto; color: var(--reader-menu-ink); }
+  #dock-reader-more > summary { display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 3px 10px; border: 1px solid var(--reader-menu-line); border-radius: 6px; background: var(--reader-menu-panel); cursor: pointer; font-size: 12px; list-style: none; }
+  #dock-reader-more > summary::-webkit-details-marker { display: none; }
+  #dock-reader-more > summary::after { content: '⌄'; color: var(--reader-menu-accent); }
+  #dock-reader-more[open] > summary { border-color: var(--reader-menu-accent); background: var(--reader-menu-wash); }
+  #bar #dock-reader-more > .dock-reader-more-panel { position: fixed; z-index: 65; right: 8px; width: min(348px,calc(100vw - 16px)); max-width: calc(100vw - 16px); padding: 0 12px 8px; overflow: auto; border: 1px solid var(--reader-menu-line); border-radius: 9px; background: var(--reader-menu-panel); color: var(--reader-menu-ink); box-shadow: 0 10px 30px #172b1d26; }
+  #bar #dock-reader-more[open] > .dock-reader-more-panel { display: block; }
+  .reader-menu-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 9px 0 7px; background: var(--reader-menu-panel); }
+  .reader-menu-head strong { font: 600 13px Georgia,'Songti SC',serif; }
+  #bar #reader-menu-close { border: 0; border-radius: 4px; padding: 2px 6px; background: transparent; color: inherit; cursor: pointer; font-size: 14px; }
+  [data-reader-menu-group] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; padding: 9px 0; border-top: 1px solid var(--reader-menu-line); }
+  [data-reader-menu-group] > h3 { grid-column: 1/-1; margin: 0 0 3px; font: 600 12px Georgia,'Songti SC',serif; color: var(--reader-menu-accent); letter-spacing: .08em; }
+  #bar [data-reader-menu-group] > button { display: flex; align-items: center; justify-content: flex-start; gap: 7px; min-width: 0; max-width: 100%; min-height: 32px; height: auto; padding: 5px 7px; border: 1px solid transparent; border-radius: 5px; font-size: 0; white-space: normal; color: inherit; background: transparent; text-align: left; }
+  #bar [data-reader-menu-group] > button::after { content: attr(aria-label); font: 12px/1.5 'Segoe UI','PingFang SC',sans-serif; overflow-wrap: anywhere; }
+  #bar [data-reader-menu-group] > button svg { width: 15px; height: 15px; flex: none; }
+  #bar [data-reader-menu-group] > button:hover { background: var(--reader-menu-wash); border-color: var(--reader-menu-line); }
+  #bar [data-reader-menu-group] > button.active { color: var(--reader-menu-accent); background: var(--reader-menu-wash); border-color: var(--reader-menu-line); }
+  #bar :is(button,summary):focus-visible { outline: 2px solid var(--reader-menu-accent); outline-offset: 2px; }
+  #bar #pdf-path { max-width: 100%; }
+  #reader-tools { --accent: var(--reader-menu-accent); --accent-soft: var(--reader-menu-wash); }
+  html #reader-tools #dock-reader-native > summary,html #bar .dpr-ink-more > summary { color: var(--reader-menu-ink); border: 1px solid var(--reader-menu-line); border-radius: 6px; background: var(--reader-menu-panel); }
+  html #reader-tools #dock-reader-native > summary:hover,html #bar .dpr-ink-more > summary:hover { background: var(--reader-menu-wash); border-color: var(--reader-menu-accent); }
+  html #reader-tools #dock-reader-native > summary:focus-visible,html #bar .dpr-ink-more > summary:focus-visible { outline: 2px solid var(--reader-menu-accent); outline-offset: 2px; }
+  html #reader-tools #dock-reader-native > div,html #bar .dpr-ink-more > div { color: var(--reader-menu-ink); background: var(--reader-menu-panel); border-color: var(--reader-menu-line); box-shadow: 0 8px 24px #172b1d26; }
+  html #bar .dpr-ink-more > div button:hover,html #reader-tools #dock-reader-native button:hover { color: var(--reader-menu-accent); background: var(--reader-menu-wash); }
+  @media(max-width:560px) { #bar { padding: 6px 8px; gap: 5px; } #bar #status { flex-basis: 100%; } .dock-reader-navigation { flex: 1 1 100%; justify-content: space-between; gap: 5px; } }
+  @media(prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --bg: #111a15; --panel: #18231d; --border: #33483a; --text: #dbe6de; --text-2: #acbdb0; --accent: #a3c8af; --accent-soft: #243c2e; --reader-menu-accent: #a3c8af; --reader-menu-panel: #18231d; --reader-menu-line: #33483a; --reader-menu-wash: #243c2e; --reader-menu-ink: #dbe6de; }
+  }
 
   /* ---------- PDF 区 ---------- */
   /* #split-wrap 是分屏（模式 B）的两列行容器：非分屏时只有原文列，行为与改造前一致。
@@ -236,11 +275,171 @@
 
   #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: rgba(30,30,30,.92); color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 99; max-width: 70%; }
 </style>
-</head>
+<style>
+#bar:has(#dock-reader-more) { padding: 2px 5px; gap: 3px; min-height: 0; }
+#bar .dock-reader-navigation { order: -1; flex: 0 1 auto; justify-content: flex-start; gap: 3px; }
+#bar .dock-reader-nav, #bar .dock-reader-zoom { gap: 2px; }
+#bar #dock-reader-more > summary { padding: 2px 5px; min-height: 22px; }
+#bar .dock-reader-more-panel #reader-tools { padding: 2px 0; }
+#bar .dock-reader-more-panel #dock-reader-native > div { position: static; max-width: 100%; }
+#bar .dock-reader-more-panel #status { display: block; white-space: normal; padding: 3px 0; }
+</style><style>
+#dpr-annotation-strip {display:flex;align-items:flex-start;justify-content:space-between;gap:4px;flex:none;position:relative;padding:2px 5px;border-bottom:1px solid var(--reader-menu-line);background:var(--reader-menu-panel);}
+#dpr-annotation-strip #dpr-ink-controls {flex:1 1 auto;min-width:0;padding:0;border:0;}
+#dpr-annotation-strip .dpr-ink-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:2px 5px;padding:0;margin:0;}
+#dpr-annotation-strip .dpr-ink-heading {min-height:24px;padding:0;margin:0;}
+#dpr-annotation-strip .dpr-ink-body:not([hidden]) {min-width:0;padding:0;margin:0;}
+#dpr-annotation-strip #reader-tools {flex:none;display:block;padding:0;border:0;margin:0;}
+#dpr-annotation-strip #dock-reader-native>summary {padding:2px 6px;min-height:22px;box-sizing:border-box;}
+#dpr-annotation-strip #dock-reader-native>div {left:auto;right:2px;max-width:calc(100vw - 12px);box-sizing:border-box;}
+#bar:has(#dock-reader-more) .dock-reader-navigation {flex:0 1 auto!important;}
+#bar:has(#dock-reader-more) #ink-actions {margin-left:auto;}
+</style><style>
+#dpr-annotation-strip #reader-tools {position:static!important; margin:0!important; padding:0!important;}
+#dpr-annotation-strip #dock-reader-native {position:static!important;}
+#dpr-annotation-strip #dock-reader-native>div {position:absolute!important; inset:auto 5px auto auto!important; top:100%!important; width:min(400px,calc(100vw - 12px)); z-index:80;}
+#dpr-annotation-strip #dock-reader-native>summary {display:flex;align-items:center;min-height:24px!important;height:24px;padding:0 6px!important;}
+#dpr-annotation-strip .dpr-ink-toolbar {display:flex!important; flex-flow:row wrap!important;align-items:center!important;gap:2px 4px!important;padding:0!important;}
+#dpr-annotation-strip .dpr-ink-heading {width:auto!important;flex:0 0 auto!important; padding:0!important;}
+#dpr-annotation-strip .dpr-ink-body:not([hidden]) {flex:1 1 auto!important;width:auto!important;}
+</style><style>
+html[data-reader-dock=true] body #bar:has(#dock-reader-more) {
+  display:flex; align-items:center; flex-wrap:wrap; column-gap:4px; row-gap:2px;
+}
+html[data-reader-dock=true] body #bar .dock-reader-navigation {
+  order:0; width:auto; flex:0 1 auto;
+}
+html[data-reader-dock=true] body #bar #ink-actions {
+  order:1; width:auto; flex:0 0 auto; margin-left:auto;
+}
+html[data-reader-dock=true] body #bar #dock-reader-more {
+  order:2; width:auto; flex:0 0 auto; margin-left:0;
+}
+</style><style>
+:root{--bg:#f3f4f2;--border:#e1e5e1;--accent:#495e77;--accent-soft:#edf1f6;--text:#232c28;--text-2:#626e67}
+html[data-reader-dock=true] body #bar:has(#dock-reader-more){padding:5px 8px;gap:4px;background:var(--panel)}
+#bar:has(#dock-reader-more) :is(button,summary){border-radius:7px!important;transition:background-color .12s;white-space:nowrap}
+#bar:has(#dock-reader-more) .dock-reader-navigation .tbtn{min-width:27px;height:27px;border-color:transparent;background:transparent}
+#bar:has(#dock-reader-more) .dock-reader-navigation .tbtn:hover{background:var(--accent-soft)}
+#bar:has(#dock-reader-more) .dock-reader-navigation .tbtn.active{background:var(--accent-soft);color:var(--accent)}
+#bar:has(#dock-reader-more) .dock-reader-navigation #page-input{font-size:13px;border-radius:6px}
+#bar:has(#dock-reader-more) .dock-reader-navigation .dock-reader-zoom{border-left:1px solid var(--border);padding-left:5px}
+#dpr-annotation-strip{background:var(--panel);padding:4px 8px!important;box-shadow:0 1px 4px #20362808}
+#bar :focus-visible,#dpr-annotation-strip :focus-visible{outline:2px solid #64987c;outline-offset:1px}
+@media(max-width:540px){html[data-reader-dock=true] body #bar:has(#dock-reader-more){padding:3px 5px;gap:3px}#bar:has(#dock-reader-more) .dock-reader-navigation .tbtn{min-width:23px;height:24px}#dpr-annotation-strip{padding:2px 5px!important}}
+:root{--bg:#eef1f3;--panel:#fff;--border:#dce3e7;--accent:#495e77;--accent-soft:#edf1f6;--text:#21313a;--text-2:#536771;--reader-menu-line:var(--border);--reader-menu-wash:var(--accent-soft);--reader-menu-accent:var(--accent);--reader-menu-panel:var(--panel);--reader-font:14px}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191f22;--panel:#242b30;--text:#e3e9ed;--text-2:#adc0cb;--accent:#b7c8df;--accent-soft:#303d4d;--border:#39484e}}
+body{font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif}
+html body #bar:has(#dock-reader-more){background:var(--panel);gap:6px;min-height:42px;padding:6px 10px;font-size:var(--reader-font);font-variant-numeric:tabular-nums}
+#bar .dock-reader-navigation #pager,#bar .dock-reader-navigation .tbtn,#bar .dock-reader-navigation :is(#page-input,#zoom-label,#page-total),
+#bar #ink-actions :is(button,summary,.dpr-ink-status),#bar #dock-reader-more>summary,#dpr-annotation-strip .dpr-ink-toolbar .dpr-ink-toggle,#dpr-annotation-strip #dock-reader-native>summary{font-family:inherit!important;font-size:calc(var(--reader-font) - 1px)!important;font-weight:500!important;line-height:1.5!important}
+#bar .dock-reader-navigation #page-input{width:42px;height:28px!important;color:var(--text);background:var(--panel);border:1px solid var(--border);font-weight:600!important}
+#bar .dock-reader-navigation .tbtn,#bar #ink-actions :is(button,summary),#bar #dock-reader-more>summary,#dpr-annotation-strip #dock-reader-native>summary{min-height:29px!important;min-width:28px;display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:7px!important;box-shadow:none}
+#bar #dock-reader-more>summary,#dpr-annotation-strip #dock-reader-native>summary,#bar #ink-actions summary{padding:4px 8px!important;border:1px solid var(--border)!important;color:var(--text)!important;background:var(--panel)!important}
+#bar #dock-reader-more>summary::after,#dpr-annotation-strip #dock-reader-native>summary::after{content:"";width:5px;height:5px;transform:rotate(45deg);border-right:1.5px solid;border-bottom:1.5px solid;margin:-2px 2px 0 3px;opacity:.7}
+#bar #dock-reader-more[open]>summary,#bar #dock-reader-more>summary:hover,#dpr-annotation-strip #dock-reader-native>summary:hover,#bar #ink-actions summary:hover,#bar .dock-reader-navigation summary:hover{background:var(--accent-soft)!important;color:var(--accent)!important}
+#bar .dock-reader-more-panel{font-size:var(--reader-font);border-radius:12px;box-shadow:0 12px 42px #1d2d3b26}
+#bar .dock-reader-more-panel .tbtn{font-size:calc(var(--reader-font) - 1px)!important;min-height:31px}
+#dpr-annotation-strip{background:var(--panel);padding:4px 10px!important;align-items:center}
+#bar #ink-actions .dpr-ink-save{color:var(--accent)!important;background:var(--accent-soft)!important;border:0!important;padding:4px 9px!important}
+#reader-shortcuts,#marks-menu>summary,#marks-pop>div:not(#marks-list),#marks-list>div{display:flex;align-items:center;gap:6px}
+#reader-shortcuts{border-left:1px solid var(--border);padding-left:5px;gap:1px}
+#marks-menu>summary{height:29px;width:28px;justify-content:center;cursor:pointer;color:var(--text-2);list-style:none}
+#marks-menu.marked>summary svg{fill:var(--accent);stroke:var(--accent)}
+#marks-pop{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:13px;position:fixed;width:min(330px,calc(100vw - 16px));overflow:auto;z-index:110;box-shadow:0 8px 36px #182e3b26;font-size:var(--reader-font)}
+#marks-pop>div{justify-content:space-between;margin:4px 0 10px}
+#marks-pop #marks-text,#marks-pop button{font:inherit;font-size:13px;border:1px solid var(--border);border-radius:7px;padding:6px 9px;color:var(--text);background:var(--panel)}
+#marks-pop #marks-text{flex:1;min-width:0}#marks-pop button{cursor:pointer}#marks-pop #marks-add,#marks-pop button:hover{color:var(--accent);background:var(--accent-soft)}
+#marks-list{margin-bottom:0!important;font-size:13px;color:var(--text-2)}#marks-list>div{padding:3px 0;border-top:1px solid var(--border)}
+#marks-list button{border:none;text-align:left;white-space:nowrap;color:var(--text-2)}
+#marks-list button:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+#ask-pop{font-size:var(--reader-font);border-radius:12px}#ask-input{font:inherit;font-size:14px}
+@media(max-width:720px){html body #bar:has(#dock-reader-more){padding:4px 6px;gap:3px}
+#bar .dock-reader-navigation :is(.tbtn,#page-input,#zoom-label,#page-total),#bar #ink-actions :is(button,summary,.dpr-ink-status),#bar #dock-reader-more>summary{font-size:max(12px,calc(var(--reader-font) - 2px))!important}
+#bar #ink-actions :is(button,summary),#bar #dock-reader-more>summary,#dpr-annotation-strip #dock-reader-native>summary{min-width:24px;padding:3px 5px!important;min-height:26px!important}
+#dpr-annotation-strip{padding:3px 6px!important}#bar .dock-reader-navigation #page-input{width:34px}#bar #ink-actions .dpr-ink-status{max-width:75px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+
+#bar #dock-reader-more [data-reader-menu-group]>button{font-size:0!important;gap:6px;color:var(--text);white-space:normal}
+#bar #dock-reader-more [data-reader-menu-group]>button::after{font:500 calc(var(--reader-font) - 1px)/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif}
+#bar #dock-reader-more [data-reader-menu-group]>h3,#bar #dock-reader-more .reader-menu-head strong{font-family:inherit;font-size:13px;letter-spacing:0}
+#bar #dock-reader-more .reader-menu-head strong{font-size:14px}
+#bar #dock-reader-more .dock-reader-more-panel{color:var(--text);background-color:var(--panel);border-radius:13px;box-shadow:0 9px 34px #132a3a25}
+#bar #dock-reader-more #details-open:before{content:"";display:inline-block;width:12px;height:13px;border:1.4px solid;border-radius:2px;background:linear-gradient(currentColor 0 0) 2px 3px/7px 1px no-repeat,linear-gradient(currentColor 0 0) 2px 6px/7px 1px no-repeat,linear-gradient(currentColor 0 0) 2px 9px/5px 1px no-repeat}
+#ask-actions{flex-wrap:wrap;gap:6px}#ask-send{background:light-dark(#495e77,#28645d);white-space:nowrap}
+#dpr-annotation-strip #dpr-ink-controls{display:contents}
+#dpr-annotation-strip .dpr-ink-toolbar{flex:1 1 0!important;min-width:0}
+@media(max-width:760px){
+#dpr-annotation-strip{position:relative;flex-wrap:nowrap}
+#dpr-annotation-strip .dpr-ink-toolbar{flex:1 1 100%!important;display:grid!important;grid-template-columns:1fr!important;gap:3px!important}
+#dpr-annotation-strip .dpr-ink-heading{min-height:27px}
+#dpr-annotation-strip #reader-tools{position:absolute!important;right:6px;top:3px;max-width:55%}
+#dpr-annotation-strip #dock-reader-native>div{right:0!important}
+}
+/* Keep the reader controls together at common sidebar widths. */
+html body #bar:has(#dock-reader-more),
+html body #bar:has(#dock-reader-more) :is(.dock-reader-navigation,.dpr-ink-actions) { flex-wrap:nowrap }
+#bar:has(#dock-reader-more) .dock-reader-navigation { flex:0 0 auto!important }
+#bar #ink-actions .dpr-ink-more>summary[data-state]:not([data-state=idle])::after {
+ content:"";width:6px;height:6px;border-radius:50%;background:#ba833a;
+}
+#bar #ink-actions .dpr-ink-more>summary[data-state=error]::after {background:#ba4038}
+#bar #ink-actions .dpr-ink-more>div { min-width:160px;z-index:85;padding:6px;border-radius:10px }
+#bar #ink-actions .dpr-ink-more>div button { justify-content:flex-start; min-height:30px!important;padding-inline:9px!important }
+#bar #ink-actions .dpr-ink-compact {display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:3px 2px 7px;border-bottom:1px solid var(--border);margin-bottom:4px}
+#bar #ink-actions .dpr-ink-compact .dpr-ink-history {display:flex}
+#bar #ink-actions .dpr-ink-compact button {justify-content:center}
+#bar #ink-actions .dpr-ink-compact .dpr-ink-status {grid-column:1/-1;grid-row:1;max-width:none;padding:4px}
+@media(max-width:800px){
+ html[data-reader-dock=true] body #bar:has(#dock-reader-more) { min-height:36px; padding:3px 6px;gap:4px }
+ #bar .dock-reader-navigation #pager {gap:1px}
+ #bar .dock-reader-navigation .tbtn {padding:0 4px!important;min-width:25px!important}
+ #bar #ink-actions .dpr-ink-more>summary, #bar #dock-reader-more>summary{padding:4px 7px!important}
+ #bar .dock-reader-navigation #zoom-label{min-width:34px}
+ #bar #marks-menu>summary {width:25px}
+}
+@media(max-width:530px){
+ #bar :is(.dpr-ink-more,#dock-reader-more)>summary>span{display:none}
+ #bar :is(.dpr-ink-more,#dock-reader-more)>summary::before{content:"";width:16px;height:16px;background:currentColor;mask:center/contain no-repeat}
+ #bar #dock-reader-more>summary::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='black' stroke-linecap='round' stroke-width='2'%3E%3Cpath d='M3 7h5m4 0h9M3 17h11m4 0h3M8 4v6m8 4v6'/%3E%3C/svg%3E")}
+ #bar #ink-actions .dpr-ink-more>summary::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' stroke='black' fill='none' stroke-linejoin='round' stroke-width='1.8'%3E%3Cpath d='m3 21 3-9 12-9 3 3-9 12-9 3Zm0 0 6-6m5-9 4 4'/%3E%3C/svg%3E")}
+ #bar #dock-reader-more>summary::after{display:none}
+}
+@media(max-width:410px){
+ #bar .dock-reader-navigation .tbtn{padding:0 2px!important;min-width:21px!important}
+ #bar #quick-find{display:none}
+ #bar #ink-actions .dpr-ink-more>summary,#bar #dock-reader-more>summary{padding:3px 4px!important}
+ #bar #reader-shortcuts{padding-left:1px}
+ html body #bar:has(#dock-reader-more){gap:2px;padding-inline:3px}
+}
+@media(max-width:359px){
+ html body #bar:has(#dock-reader-more),html body #bar:has(#dock-reader-more) .dock-reader-navigation{flex-wrap:wrap}
+ #bar:has(#dock-reader-more) .dock-reader-navigation{flex:1 1 auto!important}
+}
+#marks-pop {width:min(367px,calc(100vw - 16px));box-sizing:border-box;color:var(--text);text-align:left;white-space:normal}
+#marks-pop [hidden]{display:none!important}
+#marks-pop :is(button,input){color:var(--text-2);border:0;background:transparent;border-radius:6px;font:500 13px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;padding:5px 8px}
+#marks-pop button:disabled{cursor:default;opacity:.52}
+#marks-pop :is(.tabs,.inline), #marks-pop nav {display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#marks-pop nav {padding-bottom:9px;border-bottom:1px solid var(--border);margin-bottom:9px}
+#marks-pop nav .tabs {margin-right:auto}
+#marks-pop nav [aria-pressed=true],#marks-pop button:not(:disabled):hover,#marks-pop .inline #marks-add {background:var(--accent-soft);color:var(--accent)}
+#marks-pop nav [aria-pressed=true]{font-weight:600}
+#marks-pop nav button[id^="trail"] {font-size:12px;padding:5px}
+#marks-pop .inline {justify-content:space-between;margin-block:7px}
+#marks-pop #chapter-search,#marks-pop #marks-text {background:var(--panel);border:1px solid var(--border);color:var(--text);font:inherit;font-size:13px}
+#marks-pop #chapter-search{width:100%;margin:2px 0 8px;box-sizing:border-box}
+#marks-pop :is(#chapters,#clips-list,#marks-list){max-height:min(42vh,380px);overflow:auto;overscroll-behavior:contain;font-size:13px;color:var(--text-2);line-height:1.65;scrollbar-width:thin}
+#chapters button{display:block;width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
+#marks-pop article{padding:7px 0;border-top:1px solid var(--border)}
+#marks-pop article p{margin:1px 6px 6px;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;max-height:145px;overflow:auto}
+#marks-pop #marks-undo,#marks-pop #clips-undo {color:var(--accent)}
+#ask-clip{cursor:pointer;color:var(--accent);border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:var(--panel);font:inherit;font-size:13px}
+</style></head>
 <body>
 
 <div id="bar">
-  <span id="status">论文伴读</span>
+  <span id="status">文献工作台</span>
   <!-- 翻译进度条：只在 babeldoc 跑着时出现（宽度=overall，文字=阶段+百分比），
        窄列下先让位给按钮（flex:0 1 auto + min-width:0），别把控件挤出去 -->
   <span id="zh-prog" hidden><span class="track"><span class="fill"></span></span><span class="txt"></span></span>
@@ -265,7 +464,7 @@
     <button id="page-next" class="tbtn" title="下一页" data-icon="next"></button>
   </span>
   <button id="details-open" class="tbtn" type="button" title="论文摘要与书目" disabled>摘要</button>
-  <button id="cfg-open" class="tbtn" title="翻译端点设置" data-icon="settings"></button>
+  <button id="cfg-open" class="tbtn" title="翻译端点设置已移至批量翻译" data-icon="settings" hidden></button>
   <button id="zoom-out" class="tbtn" title="缩小" data-icon="minus"></button>
   <span id="zoom-label" title="Ctrl＋鼠标滚轮缩放 PDF">100%</span>
   <button id="zoom-in" class="tbtn" title="放大" data-icon="plus"></button>
@@ -322,8 +521,9 @@
   <div id="ask-actions">
     <button id="ask-copy" style="display:none">复制 LaTeX</button>
     <button id="ask-translate" style="display:none" title="翻译选中内容（含公式时用 MinerU 的 LaTeX 还原）">译</button>
+    <button id="ask-clip" title="保存带页码的本机摘录">摘录</button>
     <button id="ask-cancel">取消</button>
-    <button id="ask-send">提问</button>
+    <button id="ask-send" title="只发送到此篇文献的独立会话">发送到本篇对话</button>
   </div>
 </div>
 
@@ -336,7 +536,7 @@
 
 <div id="cfg-pop">
   <h3>翻译端点</h3>
-  <div id="cfg-hint">选预设供应商，或选「自定义」填任意 OpenAI 兼容端点（通义 / 本地 vLLM 等）。保存前会先测试连接。</div>
+  <div id="cfg-hint">翻译端点设置已移至批量翻译。请在统一设置中编辑；保存后请重新点击翻译。</div>
   <div id="cfg-source"></div>
   <label for="cfg-provider">供应商</label>
   <select id="cfg-provider"></select>
@@ -350,7 +550,7 @@
   <div id="cfg-model-hint">glm-5.x / k3 / deepseek-flash 是推理型模型，服务端已自动关闭思考；选自定义端点时建议用非推理模型，否则会慢好几倍。</div>
   <div id="cfg-actions">
     <button id="cfg-cancel">取消</button>
-    <button id="cfg-save">保存</button>
+    <button id="cfg-save">前往端点设置</button>
   </div>
 </div>
 
@@ -366,14 +566,23 @@ const dockTarget = readerDock && dockParams.getAll('workspaceSessionId').length 
 const workspaceSessionId = typeof dockTarget === 'string' && dockTarget.trim() && dockTarget.length <= 256 && !/[\u0000-\u001f\u007f]/.test(dockTarget) ? dockTarget : null;
 if (readerDock) document.documentElement.dataset.readerDock = 'true';
 function readerAskContext(ref) {
-  if (readerDock) {
-    if (!workspaceSessionId) throw Error('当前聊天身份无效，请从右栏重新打开文献');
-    const csrf = document.querySelector('meta[name="dpr-ui-csrf"]')?.content;
-    if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(csrf || '')) throw Error('页面授权已失效，请重新打开右栏文献');
-    return { body: { workspaceSessionId }, headers: { 'x-dpr-ui-csrf': csrf } };
+  // A workspace session identifies the dock seat, never the destination of a paper question.
+  if(!ref?.paperId)throw Error('请先从文献库打开原文');
+  const csrf=document.querySelector('meta[name="dpr-ui-csrf"]')?.content;
+  const headers=csrf?{'x-dpr-ui-csrf':csrf}:{};
+  let data=window.frameElement?.dataset.dprSession;
+  if(!readerDock && !data){
+    const n=Number(localStorage.getItem('dpr.sessionN.'+ref.topic+'/'+ref.name));
+    return {body:Number.isSafeInteger(n)&&n>0?{n}:{},headers};
   }
-  const n = +(localStorage.getItem(`dpr.sessionN.${ref.topic}/${ref.name}`) || 0) || undefined;
-  return { body: n ? { n } : {}, headers: {} };
+  if(!data)try{data=localStorage.getItem('dpr.companion.v2.'+ref.paperId);}catch{}
+  if(!data)return {body:{},headers};
+  if(data==='pending')throw Error('论文会话正在连接，连接后请重新发送');
+  let target;
+  try{target=JSON.parse(data);}catch{}
+  if(target?.paperId!==ref.paperId || !Number.isSafeInteger(target.n) || target.n<1 || typeof target.sessionId!=='string' || !target.sessionId.startsWith('dpr-'))
+    throw Error('论文会话已变化，请先在本篇对话中重新选择');
+  return {body:{n:target.n,sessionId:target.sessionId},headers};
 }
 function rememberReader(ref) { if (!readerDock) localStorage.setItem('dpr.last', JSON.stringify(ref)); }
 /* END DOCK READER CONTEXT */
@@ -382,43 +591,57 @@ const $ = (id) => document.getElementById(id);
 function initReaderDismiss() {
   if (window._dprDismissInstalled) return;
   window._dprDismissInstalled = true;
-  const closeOutside = target => {
-    for (const node of document.querySelectorAll('#dock-reader-more[open],#dock-reader-native[open],.dpr-ink-more[open]')) if (!target || !node.contains(target)) node.open = false;
-    const close = (id, trigger, action) => { const node = document.getElementById(id); if (!node || node.getClientRects().length === 0 || (target && (node.contains(target) || document.getElementById(trigger)?.contains(target)))) return; action(node); };
-    close('cfg-pop', 'cfg-open', () => closeCfgPop());
-    close('find-window', 'find-open', () => findClose());
-    close('eq-panel', 'eq-toggle', node => { node.style.display = 'none'; $('eq-toggle').classList.remove('active'); });
-    close('annotation-panel', 'annotation-open', node => node.classList.remove('on'));
-    close('ask-pop', '', node => { node.style.display = 'none'; });
-    close('tr-pop', '', () => hideTrPop());
+  // Working windows retain drafts; only transient menus dismiss on an actual outside click.
+  const closeMenus = target => {
+    for (const node of document.querySelectorAll('#dock-reader-more[open],#dock-reader-native[open],.dpr-ink-more[open],#marks-menu[open]')) if (!target || !node.contains(target)) node.open = false;
   };
-  document.addEventListener('pointerdown', event => closeOutside(event.target), true);
-  document.addEventListener('focusin', event => closeOutside(event.target), true);
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeOutside(null); }, true);
-  window.addEventListener('blur', () => closeOutside(null));
+  document.addEventListener('pointerdown', event => closeMenus(event.target), true);
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    closeMenus(null);
+    if ($('find-window').classList.contains('on')) { event.preventDefault(); findClose(); }
+  });
 }
 function initDockReader() {
-  if (!readerDock || document.getElementById('dock-reader-more')) return;
+  const settings = document.getElementById('cfg-open'); if (settings) settings.hidden = true;
+  if (document.getElementById('dock-reader-more')) return;
   const bar = document.getElementById('bar');
   const group = (className, ids) => { const node = document.createElement('div'); node.className = className; for (const id of ids) { const control = document.getElementById(id); if (control) node.appendChild(control); } bar.appendChild(node); return node; };
   const navigation = document.createElement('div'); navigation.className = 'dock-reader-navigation';
   navigation.appendChild(group('dock-reader-nav', ['pager']));
   navigation.appendChild(group('dock-reader-zoom', ['zoom-out','zoom-label','zoom-in','zoom-fit']));
   bar.appendChild(navigation);
-  const disclosure = (id, label) => { const node = document.createElement('details'); node.id = id; const summary = document.createElement('summary'); summary.textContent = label; summary.setAttribute('aria-label', label); node.appendChild(summary); node.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); node.open = false; summary.focus(); } }); return node; };
+  const disclosure = (id, label) => { const node = document.createElement('details'); node.id = id; const summary = document.createElement('summary'); summary.title = label; const caption = document.createElement('span'); caption.textContent = label; summary.append(caption); summary.setAttribute('aria-label', label); node.appendChild(summary); node.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); node.open = false; summary.focus(); } }); return node; };
   const more = disclosure('dock-reader-more', '阅读选项');
-  const panel = group('dock-reader-more-panel', ['details-open','zh-toggle','dual-toggle','split-toggle','sync-toggle','zh-regen','dl-btn','find-open','mode-toggle','cfg-open','eq-toggle','pdf-path','ver']);
-  more.appendChild(panel);bar.appendChild(more);
-  const tools = document.getElementById('reader-tools');
-  if (readerDock && tools) {
-    const status = $('status');
-    panel.prepend(status);
-    const rail = document.createElement('div');
-    rail.className = 'dock-tool-rail';
-    tools.before(rail);
-    rail.appendChild(tools);
+  const panel = document.createElement('div'); panel.className = 'dock-reader-more-panel';
+  const head = document.createElement('div'); head.className = 'reader-menu-head';
+  const heading = document.createElement('strong'); heading.textContent = '阅读工作台';
+  const close = document.createElement('button'); close.id = 'reader-menu-close'; close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', '关闭阅读选项');
+  close.onclick = () => { more.open = false; more.querySelector('summary')?.focus(); };
+  head.appendChild(heading); head.appendChild(close); panel.appendChild(head);
+  for (const [id, label, controls] of [
+    ['reading', '阅读', [['find-open','文中查找'],['mode-toggle','滚动 / 翻页'],['details-open','摘要与书目'],['eq-toggle','公式引用']]],
+    ['translation', '翻译', [['zh-toggle','中文版'],['dual-toggle','双语对照'],['split-toggle','分屏对照'],['sync-toggle','同步滚动'],['zh-regen','重新翻译']]],
+    ['tools', '工具', [['dl-btn','下载当前 PDF'],['pdf-path','复制 PDF 路径']]],
+  ]) {
+    const section = document.createElement('section'); section.dataset.readerMenuGroup = id; section.setAttribute('data-reader-menu-group', id); section.setAttribute('aria-label', label);
+    const title = document.createElement('h3'); title.textContent = label; section.appendChild(title);
+    for (const [controlId, name] of controls) { const control = $(controlId); if (control) { control.setAttribute('aria-label', name); section.appendChild(control); } }
+    panel.appendChild(section);
   }
-  if (tools) { const native = disclosure('dock-reader-native', 'PDF 批注与交互'); const content = document.createElement('div'); while (tools.firstChild) content.appendChild(tools.firstChild); native.appendChild(content); tools.appendChild(native); }
+  panel.appendChild($('status')); panel.appendChild($('ver')); more.appendChild(panel); bar.appendChild(more);
+  panel.addEventListener('click', event => {
+    const action = event.target?.closest?.('#find-open, #details-open, #eq-toggle');
+    if (action && panel.contains(action)) more.open = false;
+  });
+  const positionMenu = () => {
+    if (!more.open) return;
+    const top = Math.max(8, Math.min(Math.max(more.getBoundingClientRect().bottom, bar.getBoundingClientRect().bottom) + 6, window.innerHeight - 120));
+    Object.assign(panel.style, { position: 'fixed', top: top + 'px', right: '8px', maxHeight: Math.max(32, window.innerHeight - top - 8) + 'px' });
+  };
+  more.addEventListener('toggle', positionMenu); window.addEventListener('resize', positionMenu);
+  const tools = document.getElementById('reader-tools');
+  if (tools) { const native = disclosure('dock-reader-native', 'PDF 批注与交互'); const content = document.createElement('div'); while (tools.firstChild) content.appendChild(tools.firstChild); native.appendChild(content); tools.appendChild(native); const strip=document.createElement('section'); strip.id='dpr-annotation-strip'; strip.setAttribute('aria-label','批注工具'); tools.before(strip); strip.append(tools); const ink=document.getElementById('dpr-ink-controls'); if(ink) strip.prepend(ink); }
 }
 /* END DOCK READER CONTROLS */
 /* 顶栏图标：统一的 24×24 描边图标集（stroke=currentColor，active/disabled 变色自动跟随按钮）。
@@ -492,17 +715,20 @@ let pageMode = localStorage.getItem('dpr.pageMode') === 'paged' ? 'paged' : 'scr
 let curPage = 1;
 /* READING POSITION */
 let readingPositionRestoring=false,readingPositionTimer=null,readingRestore=null;
+let lastLocalReadingPosition=null;
 function readingPositionKey(){return current?.paperId?'dpr.reader.position.v1.'+current.paperId+'.'+viewMode:null;}
 function readReadingPosition(){
   try{const key=readingPositionKey(),row=key&&JSON.parse(localStorage.getItem(key)||'null');return row&&Number.isInteger(row.page)&&row.page>0&&Number.isFinite(row.ratio)&&row.ratio>=0&&row.ratio<=1&&(!row.left||Number.isFinite(row.left)&&row.left>=0)?row:null;}catch{return null;}
 }
-function saveReadingPosition(){
-  if(!readerDock||readingPositionRestoring||!current?.paperId||!pdfDoc)return;
+function saveReadingPosition(force=false){
+  if((!readerDock&&force!==true)||readingPositionRestoring||!current?.paperId||!pdfDoc)return;
   const pane=$('pdf-pane');if(!pane.clientHeight)return;
   const anchor=captureScrollAnchor(pane,$('pdf-pages')),key=readingPositionKey();if(!key)return;
   const row={page:pageMode==='paged'?curPage:anchor.page||curPage,ratio:pageMode==='paged'?0:Math.max(0,Math.min(1,anchor.ratio||0)),left:pane.scrollLeft,viewMode};
   if(viewMode==='split'){const zhPane=$('pdf-pane-zh');row.zh=captureScrollAnchor(zhPane,$('pdf-pages-zh'));row.zh.left=zhPane.scrollLeft;}
-  try{localStorage.setItem(key,JSON.stringify(row));}catch{}
+  const value=JSON.stringify(row);
+  if(force!==true&&lastLocalReadingPosition?.key===key&&lastLocalReadingPosition.value===value)return;
+  try{localStorage.setItem(key,value);lastLocalReadingPosition={key,value};}catch{}
 }
 function scheduleReadingPosition(){clearTimeout(readingPositionTimer);readingPositionTimer=setTimeout(saveReadingPosition,200);}
 function restoreReadingPosition(){
@@ -517,8 +743,9 @@ function restoreReadingPosition(){
 function readerReference() { return window.DprReaderSync.reference(current); }
 function readerQuery() { return new URLSearchParams(readerReference()).toString(); }
 function pdfUrl(variant) {
-  return `/paper-reader/api/pdf?${readerQuery()}${variant ? '&variant=' + variant : ''}&t=${Date.now()}`;
+  return `/paper-reader/api/pdf?${readerQuery()}${variant ? '&variant=' + variant : ''}`;
 }
+// File annotations and external edits need the current bytes, even when the path hasn't changed.
 function applyCanonicalRef(value) {
   const next = window.DprReaderSync.canonicalRef(value, current?.paperId || value.paperId);
   if (current?.paperId && next.paperId !== current.paperId) throw Error('当前文献身份已变化');
@@ -1088,6 +1315,7 @@ async function findGoto(i) {
   const n = find.hits.length;
   find.idx = ((i % n) + n) % n;          // 首尾循环
   const hit = find.hits[find.idx];
+  rememberJump(hit.page);
   await findReadyPage(hit.page);
   if (!find.hits.length) return;
   const cur = findMarkPage(hit.page, hit.ord);
@@ -1113,6 +1341,7 @@ async function findRun(q) {
   updateFindCount('索引…');
   await findBuildIndex();
   if (find.q !== q) return;              // 期间输入又变了
+  if (!find.shown) { find.q = ''; return; } // 保留输入文字；下次同词 Enter 仍会执行未完成的查询
   findCollect();
   renderFindList();
   updateFindCount();
@@ -1130,6 +1359,8 @@ function findPanelOpen(focus) {
 
 /** 关闭查找窗口：连页内高亮一起收掉（关键词留着，下次按 🔍 还能直接用） */
 function findClose() {
+  clearTimeout(findTimer);
+  findTimer = null;
   findWinShow(false);
   findClearBoxes();
 }
@@ -1424,8 +1655,8 @@ async function startGenerate(force) {
       ? '首次使用：正在自动安装翻译引擎（uv + Python + babeldoc，约几分钟），装完自动开始翻译…'
       : (force ? `已删除旧译文，开始重新翻译${m}…` : `开始生成中文版${m}（约几分钟）…`), 6000);
   } catch (e) {
-    // 没配端点 → 直接弹配置表单；填好保存后自动回来重试（记住是不是重翻）
-    if (e.code === 'no-endpoint') { cfgRetryForce = force; openCfgPop(true); return; }
+    // 缺配置只打开统一设置；保存后由用户重新点击，保持费用授权边界。
+    if (e.code === 'no-endpoint') { openCfgPop(true); return; }
     toast(e.message, 8000); return;
   }
   $('zh-toggle').disabled = true; $('zh-toggle').innerHTML = iconHtml('spin');
@@ -1475,103 +1706,22 @@ $('zh-regen').onclick = async () => {
   regenArmTimer = setTimeout(disarmRegen, 3000);
 };
 
-/* ================= 翻译端点设置 ================= */
-// 供应商预设（OpenAI 兼容端点，对齐 lflow 的供应商清单）：选中即回填 URL + 推荐模型。
-// 一律走 Coding 套餐端点——买套餐是常态；套餐 key 走按量口会报余额不足。按量用户选「自定义」手填。
-// models 仅作 datalist 建议，输入框仍可自由填写（新型号上线不用发版）。
-// glm-5.x / k3 / deepseek-flash 是推理型，服务端会对这三家域名自动关 thinking（translate.ts）。
-const PROVIDERS = [
-  { id: 'custom',   name: '自定义（OpenAI 兼容）', baseUrl: '', models: [] },
-  { id: 'deepseek', name: 'DeepSeek',  baseUrl: 'https://api.deepseek.com',                     models: ['deepseek-v4-pro', 'deepseek-flash'] },
-  { id: 'glm',      name: '智谱 GLM',   baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4', models: ['glm-5.3-flash', 'glm-5.3', 'glm-4.6'] },
-  { id: 'kimi',     name: 'Kimi',      baseUrl: 'https://api.kimi.com/coding/v1',              models: ['k3'] },
-];
-const normUrl = (u) => (u || '').trim().replace(/\/+$/, '');
-// 按 baseUrl 反查预设（打开表单时回显选中项）；查不到就是 custom
-const providerOf = (baseUrl) => PROVIDERS.find((p) => p.id !== 'custom' && normUrl(p.baseUrl) === normUrl(baseUrl)) || PROVIDERS[0];
-
-(function initProviderSelect() {
-  const sel = $('cfg-provider');
-  for (const p of PROVIDERS) {
-    const opt = document.createElement('option');
-    opt.value = p.id; opt.textContent = p.name;
-    sel.appendChild(opt);
-  }
-  sel.onchange = () => {
-    const p = PROVIDERS.find((x) => x.id === sel.value) || PROVIDERS[0];
-    if (p.baseUrl) $('cfg-url').value = p.baseUrl;   // custom 不动用户已填的 URL
-    $('cfg-model-list').innerHTML = p.models.map((m) => `<option value="${esc(m)}">`).join('');
-    if (p.models.length && !p.models.includes($('cfg-model').value.trim())) $('cfg-model').value = p.models[0];
-  };
-})();
-
-// 保存成功后是否自动接着生成：点「中译」/「重翻」发现没配 → 弹本表单 → 填完直接开跑
-let cfgRetryGenerate = false;
-let cfgRetryForce = false;   // 待重试的是不是「重翻」（regen 图标进来时旧译文还在，zh-toggle 点击语义不对，必须带 force）
-let cfgRetryTranslate = false; // 待重试的是不是「划词翻译」（点「译」发现没配端点 → 填完自动重试这次翻译）
-
-async function openCfgPop(retryGenerate) {
-  cfgRetryGenerate = Boolean(retryGenerate);
-  let cfg;
-  try {
-    cfg = await api('/translate/config');
-  } catch (e) { toast('读取配置失败：' + e.message, 8000); return; }
-  $('cfg-url').value = cfg.baseUrl || '';
-  $('cfg-model').value = cfg.model || '';
-  // 按已存 URL 回显供应商，并触发一次 onchange 补齐模型候选（但不覆盖已存模型/URL）
-  const sel = $('cfg-provider');
-  sel.value = providerOf(cfg.baseUrl).id;
-  const keepUrl = $('cfg-url').value, keepModel = $('cfg-model').value;
-  sel.onchange();
-  $('cfg-url').value = keepUrl || $('cfg-url').value;
-  $('cfg-model').value = keepModel || $('cfg-model').value;
-  // 明文 key 不回传：留空 = 沿用已存的那把
-  $('cfg-key').value = '';
-  $('cfg-key').placeholder = cfg.hasApiKey ? `已保存（${cfg.apiKeyHint}），留空则不修改` : 'sk-...';
-  // 生效配置的来源：界面保存的文件 优先于 profile 的 YAML 默认值——两条来源都有时不说明会分不清生效的是谁
-  $('cfg-source').textContent =
-    cfg.source === 'file' ? `当前生效：本界面保存的配置（key ${cfg.apiKeyHint}）`
-    : cfg.source === 'profile' ? '当前生效：profile 默认配置（在本界面保存后会被覆盖）'
-    : '';
-  const pop = $('cfg-pop');
-  pop.style.display = 'block';
-  // 先显示再量尺寸（不像 #ask-pop 那样写死尺寸常量，免得跟 CSS 漂移）
-  pop.style.left = Math.max(8, (window.innerWidth - pop.offsetWidth) / 2) + 'px';
-  pop.style.top = Math.max(8, (window.innerHeight - pop.offsetHeight) / 3) + 'px';
-  $('cfg-key').focus();
+/* READER TRANSLATION SETTINGS */
+// The parent owns the single persistent batch settings window. Saving never submits a translation.
+function openTranslationSettings() {
+  if (window.parent !== window) window.parent.postMessage({ type: 'dpr:open-translation-settings', target: 'translation' }, location.origin);
+  else window.open('/paper-reader/batch?settings=translation', '_blank', 'noopener');
 }
-function closeCfgPop() { $('cfg-pop').style.display = 'none'; cfgRetryGenerate = false; cfgRetryForce = false; cfgRetryTranslate = false; }
-
-$('cfg-open').onclick = () => openCfgPop(false);
+// Keep the historical entrypoint for old no-endpoint callers; resubmission is explicit.
+async function openCfgPop(missingEndpoint = false) {
+  if (missingEndpoint) toast('请在批量翻译中配置端点；保存后请重新点击翻译。', 8000);
+  openTranslationSettings();
+}
+function closeCfgPop() { $('cfg-pop').style.display = 'none'; }
+$('cfg-open').onclick = openTranslationSettings;
 $('cfg-cancel').onclick = closeCfgPop;
-
-$('cfg-save').onclick = async () => {
-  // retry/force/translate 先捞出来：closeCfgPop 会把这三个待确认态清零
-  const btn = $('cfg-save'), label = btn.textContent, retry = cfgRetryGenerate, force = cfgRetryForce, retryTr = cfgRetryTranslate;
-  btn.disabled = true; btn.textContent = '测试中…';
-  try {
-    // 服务端先打一发极小的 chat/completions 验证 url/key/model，通过才落盘
-    await api('/translate/config', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        baseUrl: $('cfg-url').value.trim(),
-        apiKey: $('cfg-key').value.trim(),
-        model: $('cfg-model').value.trim(),
-      }),
-    });
-  } catch (e) {
-    toast('保存失败：' + e.message, 8000);
-    return;
-  } finally {
-    btn.disabled = false; btn.textContent = label;
-  }
-  closeCfgPop();
-  await refreshZhState();
-  if (retry) startGenerate(force);  // 沿用触发来源的语义：zh-toggle=生成，regen=重翻
-  else if (retryTr) translateSelection(); // 划词翻译发现没配端点 → 填完自动重试这一次翻译（§3.7①）
-  else toast('翻译端点已保存');
-};
+$('cfg-save').onclick = () => { closeCfgPop(); openTranslationSettings(); };
+/* END READER TRANSLATION SETTINGS */
 
 /* ================= PDF 渲染(pdf.js:缩放 + devicePixelRatio 高清,移植自 pdfqa) ================= */
 /* pdf.js 6.x 本地 vendor：动态 import（缓存的 Promise），loadPdf 先 await 再用——
@@ -1614,7 +1764,7 @@ let renderToken = 0;
 async function loadPdf(url, opts = {}) {
   await ensurePdfjs(); // 就绪前禁止触 pdfjsLib（defer 竞态，见文件头注释）
   const requestedDoc=pdfDoc;
-  const nextDoc=await pdfjsLib.getDocument({ url }).promise;
+  const nextDoc=await pdfjsLib.getDocument({url}).promise;
   pdfDoc=nextDoc;
   if(requestedDoc&&requestedDoc!==nextDoc)void requestedDoc.destroy?.(); // release the previous PDF worker/cache on paper switches
   // 换了文档（换论文 / 原文↔译文）：查找索引按文档对象缓存，这里必须作废，
@@ -1906,7 +2056,306 @@ function flashPage() {
 }
 
 /** 页码控件刷新：输入框（未聚焦时才回写，别打断正在敲页码的人）/总页数/首末页禁用。 */
+// Page marks are device-local and independent for original, translated and dual PDFs.
+function bookmarkKey(){
+  return current?.paperId && pdfDoc ? 'dpr.marks.v1.'+current.paperId+'.'+viewMode : '';
+}
+function readBookmarks(){
+  const key=bookmarkKey();
+  if(!key)return [];
+  const rows=JSON.parse(localStorage.getItem(key)||'[]');
+  if(!Array.isArray(rows))throw Error('无法读取书签');
+  return rows.filter(row=>row && Number.isInteger(row.page) && row.page>=1 && typeof row.name==='string');
+}
+function writeBookmarks(rows){
+  const key=bookmarkKey();
+  if(!key)return false;
+  try{
+    localStorage.setItem(key,JSON.stringify(rows.sort((a,b)=>a.page-b.page)));
+    refreshMarks(true);return true;
+  }catch{toast('书签保存失败，请检查本机存储');return false;}
+}
+function refreshMarks(reset=false){
+  const menu=$('marks-menu');
+  if(!menu)return;
+  const key=bookmarkKey(),at=key+':'+curPage;
+  if(!reset&&menu.dataset.at===at)return;
+  menu.dataset.at=at;
+  if(menu.dataset.paper!==key){menu.dataset.paper=key;$('clips-undo').hidden=true;$('chapter-search').value='';if(menu.open)switchStudyTab('marks');}
+  const list=$('marks-list'),input=$('marks-text');
+  const ready=!!key;
+  let rows;
+  try{rows=readBookmarks();}catch{list.textContent='书签无法读取';$('marks-add').disabled=true;return;}
+  const existing=rows.find(item=>item.page===curPage);
+  menu.classList.toggle('marked',!!existing);
+  menu.querySelector('summary').title='本篇书签（'+rows.length+'） · 目录 · 摘录';
+  $('marks-add').disabled=input.disabled=!ready;
+  $('marks-add').textContent=existing?'更新书签':'添加书签';
+  $('marks-page').textContent=ready?'第 '+curPage+' 页 · '+({orig:'原文',zh:'中文版',dual:'双语对照',split:'分屏对照'}[viewMode]||'当前版本'):'文献加载中';
+  input.value=existing?.name||'';
+  list.replaceChildren();
+  for(const row of rows){
+    const line=document.createElement('div'),go=document.createElement('button'),remove=document.createElement('button');
+    go.textContent='第 '+row.page+' 页'+(row.name?'　'+row.name:'');
+    go.title=go.textContent;go.disabled=row.page>pdfDoc.numPages;
+    go.onclick=()=>{if(key===bookmarkKey())visitPage(row.page);};
+    remove.textContent='移除';remove.setAttribute('aria-label','移除第 '+row.page+' 页书签');
+    remove.onclick=()=>{
+      if(key!==bookmarkKey())return;
+      const currentRows=readBookmarks(),pending=currentRows.find(x=>x.page===row.page);
+      if(!pending||pending.name!==row.name){refreshMarks(true);return;}
+      if(writeBookmarks(currentRows.filter(x=>x.page!==row.page))){
+        $('marks-undo').hidden=false;
+        $('marks-undo').onclick=()=>{
+          if(key!==bookmarkKey())return;
+          const now=readBookmarks();
+          if(!now.some(x=>x.page===row.page))writeBookmarks([...now,row]);
+          $('marks-undo').hidden=true;
+        };
+      }
+    };
+    line.append(go,remove);list.append(line);
+  }
+  if(!rows.length)list.textContent='当前版本暂无书签';
+}
+// Navigation belongs to one open paper and view. PDF references may be named destinations.
+let trail = {key:null, back:[], next:[]};
+function historyForView() {
+  const key=bookmarkKey();
+  if(trail.key!==key)trail={key,back:[],next:[]};
+  return trail;
+}
+function placeNow(){
+  if(!bookmarkKey())return null;
+  const pane=$('pdf-pane');
+  const anchor=pageMode==='paged'?{page:curPage,ratio:0}:captureScrollAnchor(pane,$('pdf-pages'));
+  return {...anchor,page:anchor.page||curPage,left:pane.scrollLeft};
+}
+function paintHistory(){
+  const h=historyForView();
+  for(const direction of ['back','next']){
+    const button=$('trail-'+direction),row=h[direction].at(-1);
+    if(!button)continue;
+    button.disabled=!row||h.busy;
+    button.title=(direction==='back'?'返回':'前进')+(row?'到第 '+row.page+' 页':'')+' · Alt+'+(direction==='back'?'←':'→');
+  }
+}
+function rememberJump(page) {
+  if(!Number.isInteger(page)||page<1||page>pdfDoc?.numPages||!bookmarkKey())return;
+  const h=historyForView(),origin=placeNow();
+  if(h.busy||!origin||page===origin.page)return;
+  h.back.push(origin);if(h.back.length>40)h.back.shift();
+  h.next=[];paintHistory();
+}
+async function followTrail(direction) {
+  const h=historyForView(),target=h[direction].at(-1),origin=placeNow();
+  if(!target||!origin||h.busy)return;
+  h.busy=true;paintHistory();
+  try{
+    await goPage(target.page);
+    if(h!==historyForView())return;
+    if(pageMode!=='paged'){
+      restoreScrollAnchor($('pdf-pane'),$('pdf-pages'),target);
+      $('pdf-pane').scrollLeft=target.left;
+    }
+    h[direction].pop();h[direction==='back'?'next':'back'].push(origin);
+    $('marks-menu').open=false;scheduleReadingPosition();
+  }catch{toast('无法恢复刚才的位置');}
+  finally{h.busy=false;paintHistory();}
+}
+function visitPage(page){
+  if(!pdfDoc||!Number.isInteger(page))return;
+  const dest=Math.max(1,Math.min(pdfDoc.numPages,page));
+  rememberJump(dest);
+  $('marks-menu').open=false;
+  goPage(dest).catch(()=>toast('无法前往指定页面'));
+}
+
+const outlines=new WeakMap();
+async function outlineFor(doc){
+  if(!outlines.has(doc))outlines.set(doc,doc.getOutline().then(items=>{
+    const rows=[],stack=[{items:items||[],i:0}],seen=new Set();
+    while(stack.length && rows.length<5000){
+      const top=stack.at(-1);
+      if(top.i>=top.items.length){stack.pop();continue;}
+      const item=top.items[top.i++];
+      if(!item||seen.has(item))continue;
+      seen.add(item);
+      rows.push({name:(item.title||'未命名章节').slice(0,512),dest:item.dest,level:Math.min(5,stack.length-1)});
+      if(item.items?.length)stack.push({items:item.items,i:0});
+    }
+    return rows;
+  }).catch(err=>{outlines.delete(doc);throw err;}));
+  return outlines.get(doc);
+}
+let outlineSerial=0;
+async function showOutline(){
+  const box=$('chapters'),doc=pdfDoc,serial=++outlineSerial;
+  if(!doc){box.textContent='等待文献加载';return;}
+  const valid=()=>doc===pdfDoc && serial===outlineSerial && $('marks-menu').open;
+  box.textContent='正在读取目录…';
+  try{
+    const rows=await outlineFor(doc);
+    if(!valid())return;
+    const query=$('chapter-search').value.trim().toLocaleLowerCase();
+    const matches=rows.filter(row=>!query||row.name.toLocaleLowerCase().includes(query));
+    box.replaceChildren();
+    if(!matches.length){box.textContent=rows.length?'没有匹配章节':'这份 PDF 没有内置目录，可用书签标记重点页。';return;}
+    let offset=0;
+    const renderMore=()=>{
+      for(const row of matches.slice(offset,offset+100)){
+        const button=document.createElement('button');
+        button.style.paddingLeft=8+row.level*14+'px';
+        button.textContent=row.name;button.disabled=!row.dest;
+        button.title=row.dest?row.name:'此标题没有内部页码';
+        button.onclick=async()=>{
+          try{
+            const dest=typeof row.dest==='string'?await doc.getDestination(row.dest):row.dest;
+            const first=dest?.[0];
+            const page=1+(Number.isInteger(first)?first:await doc.getPageIndex(first));
+            if(!valid())return;
+            if(!Number.isInteger(page)||page<1||page>doc.numPages)throw Error();
+            visitPage(page);
+          }catch{if(valid())toast('这个目录项没有有效页码');}
+        };
+        box.append(button);
+      }
+      offset+=100;
+      if(offset<matches.length){
+        const more=document.createElement('button');
+        more.textContent='显示更多章节';more.onclick=()=>{more.remove();renderMore();};box.append(more);
+      }
+    };
+    renderMore();
+  }catch{if(valid())box.textContent='目录读取失败，可重新打开，或用正文查找。';}
+}
+
+// Excerpts are explicitly saved, local only, and never inserted into a prompt automatically.
+function clipKey(){return bookmarkKey() && 'dpr.clips.v1.'+current.paperId+'.'+viewMode;}
+function loadClips(){
+  const key=clipKey();if(!key)return [];
+  const rows=JSON.parse(localStorage.getItem(key)||'[]');
+  if(!Array.isArray(rows)||rows.some(row=>!row || typeof row.id!=='string'||typeof row.text!=='string'||
+     !Number.isInteger(row.page)||row.page<1||typeof row.edition!=='string'))throw Error('摘录数据不可用');
+  return rows;
+}
+function updateClips(change){
+  try{
+    if(!clipKey())return false;
+    const rows=change(loadClips());
+    if(!rows)return false;
+    localStorage.setItem(clipKey(),JSON.stringify(rows));renderClips();return true;
+  }catch{toast('无法保存摘录，请检查本机存储');return false;}
+}
+function clipSource(row){return '《'+current.name+'》 · '+row.edition+' · 第 '+row.page+' 页';}
+function clipMarkdown(row){return '> '+row.text.replace(/\r?\n/g,'\n> ')+'\n\n'+clipSource(row);}
+async function copyClips(rows){
+  const text=rows.map(clipMarkdown).join('\n\n---\n\n');
+  toast(await copyText(text)?'已复制 '+rows.length+' 条带出处的摘录':'复制失败，请检查剪贴板权限');
+}
+function renderClips(){
+  const list=$('clips-list'),copy=$('clips-copy'),key=clipKey();if(!list)return;
+  let rows;
+  try{rows=loadClips();}catch{list.textContent='摘录读取失败，已保护原数据';copy.disabled=true;return;}
+  list.replaceChildren();copy.disabled=!rows.length;
+  copy.onclick=()=>{if(rows.length&&key===clipKey())void copyClips(rows);};
+  if(!rows.length)list.textContent='在正文中选中文字，点击「摘录」保存在这里。';
+  for(const row of rows){
+    const entry=document.createElement('article'),quote=document.createElement('p');
+    quote.textContent=row.text;
+    const go=document.createElement('button'),copyOne=document.createElement('button'),remove=document.createElement('button');
+    go.textContent=row.edition+' · 第 '+row.page+' 页';
+    const secondary=viewMode==='split'&&row.edition==='中文列';
+    go.disabled=secondary||row.page>pdfDoc.numPages;
+    if(secondary)go.title='分屏译本的页码可能不同，请在中文列查看';
+    go.onclick=()=>{if(key===clipKey())visitPage(row.page);};
+    copyOne.textContent='复制';copyOne.onclick=()=>{if(key===clipKey())void copyClips([row]);};
+    remove.textContent='移除';remove.onclick=()=>{
+      if(key!==clipKey()||!updateClips(all=>all.filter(r=>r.id!==row.id)))return;
+      const undo=$('clips-undo');undo.hidden=false;
+      undo.onclick=()=>{if(key===clipKey()&&updateClips(all=>all.some(r=>r.id===row.id)?all:[row,...all]))undo.hidden=true;};
+    };
+    entry.append(quote,go,copyOne,remove);list.append(entry);
+  }
+}
+function saveClip(){
+  const sel=askSelection;
+  if(!sel?.text||!sel.page||!clipKey()||sel.clipKey!==clipKey()){toast('选区已变化，请重新选择');return;}
+  if(sel.text.length>12000){toast('请分段摘录，每段最多 12000 字符');return;}
+  const edition=viewMode==='split'?(sel.doc==='zh'?'中文列':'原文列'):{orig:'原文',zh:'中文版',dual:'双语对照'}[viewMode];
+  const row={id:crypto.randomUUID(),text:sel.text.trim(),page:sel.page,edition};
+  if(updateClips(rows=>{
+    if(rows.some(r=>r.page===row.page&&r.text===row.text&&r.edition===edition)){toast('这段内容已摘录');return null;}
+    return [row,...rows];
+  })){
+    toast('已保存到本篇摘录 · 第 '+row.page+' 页');
+    if(!$('ask-input').value.trim()){askPop.style.display='none';window.getSelection()?.removeAllRanges();}
+  }
+}
+function switchStudyTab(id){
+  for(const btn of document.querySelectorAll('[data-study-tab]')){
+    const active=id===btn.dataset.studyTab;
+    btn.setAttribute('aria-pressed',String(active));$(btn.getAttribute('aria-controls')).hidden=!active;
+  }
+  if(id==='outline')void showOutline();
+  if(id==='clips')renderClips();
+  paintHistory();
+}
+function installStudyPanel(){
+  $('ask-clip').onclick=saveClip;
+  for(const btn of document.querySelectorAll('[data-study-tab]'))btn.onclick=()=>switchStudyTab(btn.dataset.studyTab);
+  for(const direction of ['back','next'])$('trail-'+direction).onclick=()=>void followTrail(direction);
+  $('chapter-search').oninput=showOutline;
+  $('chapter-search').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('chapters').querySelector('button:enabled')?.click();}};
+  window.addEventListener('storage',e=>{if(e.key===clipKey()&&$('marks-menu').open)renderClips();});
+  document.addEventListener('keydown',e=>{
+    if(!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.defaultPrevented||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    const dir=e.key==='ArrowLeft'?'back':e.key==='ArrowRight'?'next':null;
+    if(dir){e.preventDefault();void followTrail(dir);}
+  });
+}
+
+function installReadingTools(){
+  const nav=document.querySelector('.dock-reader-navigation');
+  if(!nav||$('marks-menu'))return;
+  const tools=document.createElement('div');
+  tools.id='reader-shortcuts';
+  tools.innerHTML='<button class="tbtn" id="quick-find" title="文中查找 (Ctrl+F)" aria-label="查找">'+iconHtml('search')+'</button>'+
+     '<details id="marks-menu"><summary aria-label="本篇书签、目录与摘录" title="本篇书签、目录与摘录"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/></svg></summary>'+
+     "<section id=\"marks-pop\" aria-label=\"文献导航\"><nav><span class=\"tabs\"><button data-study-tab=\"marks\" aria-controls=\"marks-panel\" aria-pressed=\"true\">书签</button><button data-study-tab=\"outline\" aria-controls=\"outline-panel\" aria-pressed=\"false\">目录</button><button data-study-tab=\"clips\" aria-controls=\"clips-panel\" aria-pressed=\"false\">摘录</button></span><button id=\"trail-back\" disabled>← 返回</button><button id=\"trail-next\" disabled>前进 →</button></nav>\n<section id=\"marks-panel\"><div class=\"inline\"><strong id=\"marks-page\"></strong><button id=\"marks-undo\" hidden>撤销移除</button></div>\n<div class=\"inline\"><input id=\"marks-text\" maxlength=\"90\" aria-label=\"书签名称\" placeholder=\"书签名称（可选）\"><button id=\"marks-add\">添加书签</button></div><div id=\"marks-list\"></div></section>\n<section id=\"outline-panel\" hidden><input id=\"chapter-search\" type=\"search\" placeholder=\"搜索 PDF 目录\" aria-label=\"搜索 PDF 目录\"><section id=\"chapters\" aria-live=\"polite\"></section></section>\n<section id=\"clips-panel\" hidden><div class=\"inline\"><strong>本机摘录</strong><button id=\"clips-undo\" hidden>撤销移除</button><button id=\"clips-copy\">复制全部 Markdown</button></div><section id=\"clips-list\"></section></section></section></details>";
+  nav.append(tools);
+  installStudyPanel();
+  const menu=$('marks-menu'),card=$('marks-pop');
+  const locate=()=>{
+    if(!menu.open)return;
+    const r=menu.getBoundingClientRect();
+    card.style.left=Math.max(6,Math.min(r.left-38,innerWidth-card.offsetWidth-8))+'px';
+    card.style.top=(r.bottom+6)+'px';
+    card.style.maxHeight=Math.max(100,innerHeight-r.bottom-16)+'px';
+  };
+  $('quick-find').onclick=()=>$('find-open').click();
+  menu.ontoggle=()=>{if(menu.open){$('marks-undo').hidden=true;refreshMarks(true);switchStudyTab(document.querySelector('[data-study-tab][aria-pressed=true]').dataset.studyTab);locate();}};
+  $('marks-text').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('marks-add').click();}};
+  $('marks-add').onclick=()=>{
+    if(!bookmarkKey()||!curPage)return;
+    try{
+      const rows=readBookmarks().filter(row=>row.page!==curPage);
+      if(writeBookmarks([...rows,{page:curPage,name:$('marks-text').value.trim()}])){
+        $('marks-undo').hidden=true;toast('已保存第 '+curPage+' 页书签');
+      }
+    }catch{toast('书签无法读取');}
+  };
+  function font(){
+    const size=Number(localStorage.getItem('dpr.ui.font'));
+    document.documentElement.style.setProperty('--reader-font',([13,14,16].includes(size)?size:14)+'px');
+  }
+  font();refreshMarks();window.addEventListener('resize',locate);
+  window.addEventListener('storage',e=>{if(e.key===bookmarkKey())refreshMarks(true);if(e.key==='dpr.ui.font')font();});
+}
+
+
 function updatePager() {
+  refreshMarks();
   const total = pdfDoc ? pdfDoc.numPages : 0;
   $('page-total').textContent = '/ ' + (total || '?');
   const input = $('page-input');
@@ -1915,7 +2364,7 @@ function updatePager() {
   $('page-next').disabled = pageMode === 'paged' && curPage >= total;
 }
 
-/** 跳到第 n 页（夹取）：paged 重渲单页+闪烁；scroll 平滑滚到该页。 */
+/** 数字页码和上一页/下一页是明确跳转，滚动同步落位后才允许保存位置。 */
 async function goPage(n) {
   if (!pdfDoc) return;
   const p = Math.min(Math.max(1, (n | 0) || 1), pdfDoc.numPages);
@@ -1926,7 +2375,7 @@ async function goPage(n) {
     flashPage();
   } else {
     curPage = p;
-    jumpToPage(p);
+    jumpToPage(p, 'instant');
   }
   updatePager();scheduleReadingPosition();
 }
@@ -1935,7 +2384,7 @@ $('page-prev').onclick = () => goPage(curPage - 1);
 $('page-next').onclick = () => goPage(curPage + 1);
 function commitPageInput() {
   const v = parseInt($('page-input').value, 10);
-  if (Number.isFinite(v) && v >= 1) goPage(v);
+  if (Number.isFinite(v) && v >= 1) visitPage(v);
   else updatePager(); // 非法输入：恢复当前页显示
 }
 // Enter 走 blur 统一提交；Escape 只恢复显示不跳页（标志位让 blur 知道这是放弃编辑）
@@ -1977,18 +2426,18 @@ updateModeToggle();
 document.addEventListener('keydown', (e) => {
   if (pageMode !== 'paged' || !pdfDoc) return;
   const tag = (e.target.tagName || '').toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goPage(curPage + 1); }
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goPage(curPage - 1); }
   else if (e.key === 'Home') { e.preventDefault(); goPage(1); }
   else if (e.key === 'End') { e.preventDefault(); goPage(pdfDoc.numPages); }
 });
 
-function jumpToPage(n) {
+function jumpToPage(n, behavior = 'smooth') {
   if (pageMode === 'paged') { goPage(n); return; }
   const div = origPageNode(n);   // 引文跳转只作用于原文列（分屏时中文列不得被滚到）
   if (!div) return;
-  div.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  div.scrollIntoView({ behavior, block: 'start' });
   div.classList.add('flash');
   setTimeout(() => div.classList.remove('flash'), 1600);
 }
@@ -2268,8 +2717,8 @@ function renderEqPanel() {
       : eqIndex.reason === 'no-equations'
         ? '这篇论文没有解析出公式块（MinerU 产物存在，但 content_list 里没有 equation）。'
         : mineruMode === 'off'
-          ? '未启用 MinerU：请到 dsh 设置 → 论文伴读 → MinerU 解析后端 选择「本地」或「云端」并保存，然后回到这里点「重新转录」。'
-          : '未找到 MinerU 解析产物。在 dsh 设置 → 论文伴读 → MinerU 解析后端 启用后点下面按钮重新转录。';
+          ? '未启用 MinerU：请到 文献工作台设置 → MinerU 解析后端 选择「本地」或「云端」并保存，然后回到这里点「重新转录」。'
+          : '未找到 MinerU 解析产物。在 文献工作台设置 → MinerU 解析后端 启用后点下面按钮重新转录。';
     list.appendChild(n);
     // 门控：mode==='off' 时不渲染按钮（auto 会落到 pdf.js 并删掉已有的 MinerU 富产物）；
     // mode 未知（接口不可用）时照旧给按钮，保持与旧版一致的行为。
@@ -2364,6 +2813,7 @@ let downPt = null;
 
 /** 弹层共用的展示动作（文字引用与公式引用都走这里）。 */
 function showAskPop(o) {
+  if(askSelection)askSelection.clipKey=clipKey();
   $('ask-quote').textContent = o.quote.length > 140 ? o.quote.slice(0, 140) + '…' : o.quote;
   $('ask-input').value = '';
   $('ask-copy').style.display = askSelection && askSelection.kind === 'equation' ? 'inline-block' : 'none';
@@ -2458,9 +2908,9 @@ async function copyText(text) {
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand('copy');
+    const ok=document.execCommand('copy');
     ta.remove();
-    return true;
+    return ok;
   } catch { return false; }
 }
 
@@ -2469,7 +2919,7 @@ $('ask-send').onclick = async () => {
   if (!question || !askSelection || !current) return;
   $('ask-send').disabled = true;
   try {
-    const askContext = readerAskContext(current);
+    const paperId=current.paperId, askContext = readerAskContext(current);
     // 公式引用额外带 kind/equationIndex：host 侧据此换用「引用了公式（LaTeX 源）」文案
     const eq = askSelection.kind === 'equation'
       ? { kind: 'equation', equationIndex: askSelection.equationIndex }
@@ -2478,8 +2928,15 @@ $('ask-send').onclick = async () => {
       method: 'POST', headers: { 'content-type': 'application/json', ...askContext.headers },
       body: JSON.stringify({ ...readerReference(), question, selectedText: askSelection.text, page: askSelection.page, ...eq, ...askContext.body }),
     });
-    askPop.style.display = 'none';
-    toast(readerDock ? (askSelection.kind === 'equation' ? '已引用公式并发送到当前聊天' : '已发送到当前聊天，回答见对话区') : askSelection.kind === 'equation' ? `已引用公式并发送到 会话${r.n}` : `已发送到 会话${r.n}，回答见对话区`);
+    if(paperId===current?.paperId){
+      if(readerDock && r?.sessionId && r?.n){
+        const target={paperId,sessionId:r.sessionId,n:r.n};
+        try{localStorage.setItem('dpr.companion.v2.'+paperId,JSON.stringify(target));}catch{}
+        parent.postMessage({type:'dpr:companion-sent',...target},location.origin);
+      }
+      askPop.style.display='none';
+      toast('已发送到本篇对话 · 会话 '+r.n);
+    }
   } catch (e) { toast('提问失败：' + e.message, 6000); }
   $('ask-send').disabled = false;
 };
@@ -2889,10 +3346,8 @@ async function translateSelection() {
     if (seq !== trSeq) return;
     if (clientTimeout) e.clientTimeout = true;
     if (e && e.code === 'no-endpoint') {
-      // 未配置端点：打开既有设置浮层，保存成功后自动重试这次翻译（§3.7①）
-      showTrPop('未配置翻译端点', '', '在上面的设置里填好端点并保存，会自动重试这次翻译');
-      cfgRetryTranslate = true;
-      openCfgPop(false);
+      showTrPop('未配置翻译端点', '', '请前往批量翻译的端点设置；保存后请重新点击翻译。');
+      openCfgPop(true);
       return;
     }
     const f = trFailure(e);
@@ -2949,10 +3404,14 @@ function syncTargetOf(anchor, targetPages, srcPageCount) {
   return { top: p.offsetTop + anchor.ratio * p.offsetHeight, mismatch };
 }
 
-/** 一列的页几何（DOM 序）。 */
+/** Use scroll-pane coordinates even while different pages have different CSS zoom. */
 function columnPages(box) {
-  return [...box.children].filter((c) => c.classList.contains('page'))
-    .map((d) => ({ page: +d.dataset.page || 1, offsetTop: d.offsetTop, offsetHeight: d.offsetHeight }));
+  const pane = box.parentElement;
+  const origin = pane.getBoundingClientRect().top + pane.clientTop - pane.scrollTop;
+  return [...box.children].filter((node) => node.classList.contains('page')).map((node) => {
+    const rect = node.getBoundingClientRect();
+    return { page: +node.dataset.page || 1, offsetTop: rect.top - origin, offsetHeight: rect.height };
+  });
 }
 
 const splitCols = () => [
@@ -3042,7 +3501,7 @@ $('sync-toggle').onclick = () => {
   setSyncScroll(!syncScroll);
 };
 
-/** 设置面板（dsh 设置 → 论文伴读）改了同一个键 → 阅读器立即反映（含重新打开同步时的一次性对齐）。
+/** 设置面板（文献工作台设置）改了同一个键 → 阅读器立即反映（含重新打开同步时的一次性对齐）。
  *  只在值真的变了的时候动：storage 只对**其他**文档触发，这里也不回写（不回写就不会回声）。 */
 window.addEventListener('storage', (e) => {
   if (!e || e.key !== SYNC_SCROLL_KEY) return;
@@ -3274,7 +3733,12 @@ async function bootstrap() {
 }
 bootstrap().catch((e) => {
   $('empty').style.display = 'block';
-  $('empty').textContent = '文献库加载失败：' + e.message;
+  $('empty').textContent = '文献加载失败：' + e.message;
+  const retry=document.createElement('button');
+  retry.textContent='重新加载';
+  retry.style.cssText='display:block;margin:12px auto;cursor:pointer;padding:6px 14px';
+  retry.onclick=async()=>{try{await window.DprInk?.beforeNavigate?.();location.reload()}catch(err){toast(err.message)}};
+  $('empty').append(retry);
 });
 
 // 版本号未被 host 注入（旧宿主配新页面的错位场景）时藏掉占位符
@@ -3284,17 +3748,19 @@ window.dpr = {
   version: document.getElementById('ver').textContent,
   openPaper: (topic, name, page, q, paperId) => openPaper(topic, name, { page, q, paperId }),
   current: () => current,
+  savePosition: saveReadingPosition,
   jumpToPage,
   // 伴读会话的跳转链接用：当前文档里原地跳转，不重载 —— 用户正在看中文版就落在中文版；
   // 带 q（原文短引文）时定位并闪烁高亮对应片段，找不到则退回整页跳转
-  jumpPage: (n, q) => { jumpTo(n, q); },
+  jumpPage: (n, q) => { rememberJump(Number(n)); jumpTo(n, q); },
 };
 </script>
 <script src="/paper-reader/vendor/stable-zoom.js"></script>
-<script src="/paper-reader/vendor/reader-ux.js"></script>
-<link rel="stylesheet" href="/paper-reader/vendor/ink-overlay.css">
+<script src="/paper-reader/vendor/reader-ux.js?v=__DPR_VERSION__"></script>
+<link rel="stylesheet" href="/paper-reader/vendor/ink-overlay.css?v=__DPR_VERSION__">
 <script>
 initDockReader();
+installReadingTools();
 initReaderDismiss();
 for(const id of ['pdf-pane','pdf-pane-zh'])$(id).addEventListener('scroll',scheduleReadingPosition,{passive:true});
 window.addEventListener('pagehide',saveReadingPosition);
@@ -3313,6 +3779,6 @@ window.DprReaderInkBridge = {
   },
 };
 </script>
-<script src="/paper-reader/vendor/ink-overlay.js"></script>
+<script src="/paper-reader/vendor/ink-overlay.js?v=__DPR_VERSION__"></script>
 </body>
 </html>

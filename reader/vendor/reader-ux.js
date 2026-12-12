@@ -43,7 +43,15 @@
   function load(ref) {
     const key=keyOf(ref), old=states.get(key);
     if(old?.loading) return old.ready;
+    if(!old && document.querySelector?.('meta[name="dpr-annotations"]')?.content==='optional' && !panel.classList.contains('on') && tool()==='none'){
+      status('使用 PDF 批注需要先安装翻译引擎，阅读和摘录可直接使用');return Promise.resolve();
+    }
     if(old?.version) return Promise.resolve();
+    // A page paint is not a request to retry a missing optional engine.
+    if(old?.retryAfter>Date.now()){
+      if(target&&keyOf(target)===key)status(old.error);
+      return Promise.resolve();
+    }
     const entry={loading:true,version:null,items:[]};states.set(key,entry);
     for(const id of ['annotation-save','annotation-delete'])$(id).disabled=true;
     entry.ready=(async()=>{
@@ -52,7 +60,7 @@
         Object.assign(entry,result,{loading:false});
         if(target && keyOf(target)===key)for(const id of ['annotation-save','annotation-delete'])$(id).disabled=saving;
         if(target && keyOf(target)===key){renderList();if(!draft)status('标记完成即保存；便笺／文字批注单独输入，首次保存自动备份');}
-      }catch(error){entry.loading=false;entry.error=error.message;if(target&&keyOf(target)===key)status('批注加载失败：'+error.message);}
+      }catch(error){entry.loading=false;entry.error=error.message;entry.retryAfter=Date.now()+(error.code==='engine-missing'?60000:3000);if(target&&keyOf(target)===key)status('批注加载失败：'+error.message);}
     })();
     return entry.ready;
   }
@@ -85,7 +93,9 @@
     finally{refreshing=false;}
   }
   if(updates)updates.onmessage=event=>queueUpdate(event.data);
-  window.addEventListener('focus',()=>{if(current?.paperId)for(const variant of(viewMode==='split'?['orig','zh']:[zhVariant||'orig']))queueUpdate({type:'saved',ref:{paperId:current.paperId,variant},page:Math.max(1,curPage)});});
+  window.addEventListener('focus',()=>{
+    if(document.querySelector?.('meta[name="dpr-annotations"]')?.content==='optional'&&!state(target||{})?.version)return;
+    if(current?.paperId)for(const variant of(viewMode==='split'?['orig','zh']:[zhVariant||'orig']))queueUpdate({type:'saved',ref:{paperId:current.paperId,variant},page:Math.max(1,curPage)});});
   document.addEventListener('pointerup',()=>{setTimeout(()=>void refreshRemote(),0);},true);
   window.addEventListener('pagehide',()=>updates?.close());
   function setTarget(ref) {
@@ -181,7 +191,7 @@
     saving=true;for(const id of ['annotation-save','annotation-delete'])$(id).disabled=true;status('正在保存 PDF…');
     try{
       await load(ref);
-      const entry=state(ref);if(!entry?.version)throw new Error('尚未加载 PDF 版本，请稍后重试');
+      const entry=state(ref);if(!entry?.version)throw new Error(entry?.error||'尚未加载 PDF 版本，请稍后重试');
       const before=entry.items.find(i=>i.id===item.id)||null;
       const result=await api('/annotations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...ref,version:entry.version,...(deleting?{action:'delete',id:item.id}:{action:'upsert',item})})});
       const after=deleting?null:(result.items.find(i=>i.id===item.id)||item);
@@ -212,7 +222,7 @@
     finally{saving=false;for(const id of ['annotation-save','annotation-delete'])$(id).disabled=false;historyButtons();void refreshRemote();}
   }
   $('annotation-undo').onclick=()=>applyHistory(false);$('annotation-redo').onclick=()=>applyHistory(true);
-  $('annotation-open').onclick=()=>{panel.classList.toggle('on');setTarget(descriptor());};
+  $('annotation-open').onclick=()=>{panel.classList.toggle('on');const ref=descriptor();if(ref){const entry=state(ref);if(entry?.error)entry.retryAfter=0;setTarget(ref);}};
   $('annotation-close').onclick=()=>panel.classList.remove('on');
   $('annotation-cancel').onclick=cancelDraft;$('annotation-save').onclick=()=>save();$('annotation-delete').onclick=()=>save(true);
   for(const id of ['annotation-color','annotation-width'])$(id).addEventListener('input',preview);

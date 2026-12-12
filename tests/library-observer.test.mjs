@@ -34,6 +34,38 @@ async function fixture(t,extra={}){
 async function stable(s){await s.observer.scan();s.tick();await s.observer.scan();}
 test('exports exact observer factory',()=>assert.equal(typeof createLibraryObserver,'function'));
 test('initialize inventories only; initial unindexed PDFs stay baseline after stability and never emit ingest',async t=>{const s=await fixture(t);await s.add('Old');await s.observer.initialize();assert.equal(s.calls.length,0);await stable(s);assert.equal(s.calls.length,1);assert.equal(s.calls[0].qualification.classification,'baseline');assert.equal(s.events.length,0);assert.equal(s.catalog.listPapers().find(p=>p.name==='Old').origin,'baseline');});
+test('long PDF copied into a collection is discovered once and keeps its full name',async t=>{
+ const s=await fixture(t), name='Long research paper '.repeat(8).trim();
+ await s.observer.initialize();
+ const path=await s.add(name);
+ const original=await readFile(path);
+ await stable(s);
+ const paper=s.catalog.listPapers().find(p=>p.name===name);
+ assert.ok(paper);
+ assert.equal(paper.collectionId,s.cid);
+ await stable(s);
+ assert.equal(s.calls.length,1);
+ assert.deepEqual(await readFile(path),original);
+});
+test('an old name-only review is retried on restart without queuing automation',async t=>{
+ const s=await fixture(t), name='Previously rejected paper '.repeat(6).trim();
+ await s.observer.initialize();
+ const path=await s.add(name);
+ await s.observer.scan();
+ await s.observer.stop();
+ const ledger=join(s.root,'.dpr-library-observer.json');
+ const state=JSON.parse(await readFile(ledger,'utf8'));
+ const row=state.observations.find(r=>r.name===name);
+ Object.assign(row,{state:'needs-review',reason:'新文件或目录名称需要人工确认',observedPolicyEpoch:2});
+ await writeFile(ledger,JSON.stringify(state));
+ const restarted=s.make();s.setObserver(restarted);
+ await restarted.initialize();
+ await stable(s);
+ assert.ok(s.catalog.listPapers().some(p=>p.name===name));
+ assert.equal(s.calls[0].qualification.classification,'baseline');
+ assert.equal(s.events.length,0);
+ assert.ok(await readFile(path));
+});
 test('live new PDF registers once outside fence with exact CID qualification and immutable PID/hash lookup',async t=>{const s=await fixture(t);await s.observer.initialize();await s.enable();const file=await s.add();await stable(s);assert.equal(s.calls.length,1);assert.equal(s.events.length,1);const event=s.events[0];assert.equal(event.observedPolicyEpoch,1);assert.deepEqual(event.observedTranslation,{collectionId:s.cid,epoch:1});assert.deepEqual(await s.observer.getEligibility({paperId:event.paperId,sourceSignature:hash(await readFile(file))}),{observedPolicyEpoch:1,observedTranslation:{collectionId:s.cid,epoch:1}});assert.equal(await s.observer.getEligibility({paperId:event.paperId,sourceSignature:hash('wrong')}),null);await stable(s);assert.equal(s.calls.length,1);});
 test('enable fence captures unseen old and copying files as sticky baseline',async t=>{const s=await fixture(t);await s.observer.initialize();const file=await s.add('Copy');await s.enable();await writeFile(file,pdf+'\n% final copied bytes');await stable(s);s.tick();await s.observer.scan();assert.equal(s.events.length,0);assert.equal(s.calls[0].qualification.classification,'baseline');});
 test('already observed disabled live pending never gains a later epoch',async t=>{const s=await fixture(t);await s.observer.initialize();await s.add();await s.observer.scan();await s.enable();s.tick();await s.observer.scan();assert.equal(s.events[0].observedPolicyEpoch,null);assert.equal(s.events[0].observedTranslation,null);});
@@ -42,7 +74,7 @@ test('nested future collection inherits global enrichment but translation is exa
 test('capture-import fixes first epoch by operation and request hash and binds exact collection',async t=>{const s=await fixture(t);await s.observer.initialize();const input={operationId:'import-op',requestHash:hash('request'),collectionId:s.cid};assert.deepEqual(await s.observer.captureIngestPolicy(input),{observedPolicyEpoch:null,observedTranslation:null});await s.enable();assert.deepEqual(await s.observer.captureIngestPolicy(input),{observedPolicyEpoch:null,observedTranslation:null});await assert.rejects(s.observer.captureIngestPolicy({...input,requestHash:hash('different')}),e=>e.status===409);assert.deepEqual(await s.observer.captureIngestPolicy({...input,operationId:'fresh-op'}),{observedPolicyEpoch:1,observedTranslation:{collectionId:s.cid,epoch:1}});});
 test('rememberImport adopts fixed Service eligibility rather than current raw observation epoch',async t=>{const s=await fixture(t);await s.observer.initialize();await s.enable();const existing=s.catalog.listPapers()[0],signature=hash(await readFile(join(s.root,...existing.segments,existing.name+'.pdf')));await s.observer.rememberImport({type:'ingest',eventId:hash('remember'),paperId:existing.paperId,sourceSignature:signature,observedPolicyEpoch:null,observedTranslation:null});await stable(s);assert.deepEqual(await s.observer.getEligibility({paperId:existing.paperId,sourceSignature:signature}),{observedPolicyEpoch:null,observedTranslation:null});assert.equal(s.calls.length,0);});
 test('missing and trashed old path owners remain review-only and are never revived',async t=>{for(const status of ['missing','trashed']){const s=await fixture(t);const first=s.catalog.snapshot(),paper=Object.values(first.papers)[0];await s.catalog.transact(first.revision,d=>{d.papers[paper.paperId].status=status;});await s.observer.initialize();await s.enable();await stable(s);assert.equal(s.calls.length,0);assert.equal(s.catalog.snapshot().papers[paper.paperId].status,status);assert.ok(s.observer.snapshot().pending.some(p=>p.state==='needs-review'));}});
-test('new long or hidden raw leaves are reviewed and derived products or junction targets are excluded',async t=>{const s=await fixture(t);await s.observer.initialize();await s.enable();await s.add('x'.repeat(140));await s.add('.hidden');await s.add('Paper-zh');const outside=await mkdtemp(join(tmpdir(),'dpr-observer-outside-'));t.after(()=>rm(outside,{recursive:true,force:true}));await writeFile(join(outside,'Foreign.pdf'),pdf);await symlink(outside,join(s.root,'Linked'),'junction');await stable(s);assert.equal(s.calls.length,0);assert.ok(s.observer.snapshot().pending.length>=2);assert.equal(s.catalog.listPapers().some(p=>p.name==='Foreign'),false);});
+test('new long or hidden raw leaves are reviewed and derived products or junction targets are excluded',async t=>{const s=await fixture(t);await s.observer.initialize();await s.enable();await s.add('x'.repeat(201));await s.add('.hidden');await s.add('Paper-zh');const outside=await mkdtemp(join(tmpdir(),'dpr-observer-outside-'));t.after(()=>rm(outside,{recursive:true,force:true}));await writeFile(join(outside,'Foreign.pdf'),pdf);await symlink(outside,join(s.root,'Linked'),'junction');await stable(s);assert.equal(s.calls.length,0);assert.ok(s.observer.snapshot().pending.length>=2);assert.equal(s.catalog.listPapers().some(p=>p.name==='Foreign'),false);});
 test('failed policy callback releases fence without registering or upgrading baseline',async t=>{const s=await fixture(t);await s.observer.initialize();await s.add();await assert.rejects(s.observer.withPolicyFence(async()=>{throw Error('fake policy failure');}));await s.enable();await stable(s);assert.equal(s.events.length,0);assert.equal(s.calls[0].qualification.classification,'baseline');assert.equal((await readdir(s.root)).some(p=>p.endsWith('.lock')),false);});
 test('corrupt observer ledger is retained and closes authorization and registration',async t=>{const s=await fixture(t);await s.observer.initialize();await s.observer.stop();const names=(await readdir(s.root)).filter(x=>x.includes('observer')&&x.endsWith('.json'));assert.equal(names.length,1);const file=join(s.root,names[0]);await writeFile(file,'{broken');const b=s.make();s.setObserver(b);await assert.rejects(b.initialize());assert.equal(b.authorizeDiscovery({},{}),null);assert.equal(await readFile(file,'utf8'),'{broken');assert.equal(s.calls.length,0);});
 test('same observation replays a committed receipt after callback failure without new PID or ingest',async t=>{const s=await fixture(t);const original=s.options.registerExisting;let first=true;s.options.registerExisting=async(args,proof)=>{const result=await original(args,proof);if(first){first=false;throw Error('fake lost local acknowledgment');}return result;};const b=s.make();s.setObserver(b);await b.initialize();await s.enable();await s.add('Replay');await stable(s);assert.equal(s.calls.length,1);assert.equal(s.events.length,1);const pid=s.events[0].paperId;await stable(s);assert.equal(s.calls.length,1);assert.equal(s.events.length,1);assert.equal(s.catalog.listPapers().find(p=>p.name==='Replay').paperId,pid);assert.equal(b.snapshot().pending.some(p=>p.name==='Replay'),false);});

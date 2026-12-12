@@ -6,7 +6,7 @@ import { lstat, readdir, mkdir, rmdir, open, link, unlink, rename } from 'node:f
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { createCatalog } from './paper-catalog.js';
-import { canonicalRoot, foldName, validateSegment, resolveCollectionPath, resolvePdfPath, claimKey, collectionClaimKey } from './collection-paths.js';
+import { canonicalRoot, foldName, validatePaperStem, validateSegment, resolveCollectionPath, resolvePdfPath, claimKey, collectionClaimKey } from './collection-paths.js';
 import { listArtifacts } from './library-manage.js';
 import * as defaultMetadata from './paper-metadata.js';
 import { createJournal, LibraryError, safeError, sameIdentity, digest, deadPid } from './library-journal.js';
@@ -327,7 +327,7 @@ export function createLibraryService(dataDir, options = {}) {
         const key = claimKey(args.segments, args.name), owners = state.claims[key] || [];
         const current = Object.values(state.papers).filter(p => p.status === 'active' && claimKey(p.segments, p.name) === key);
         if (owners.length > 1 || current.length > 1 || owners.length && (!current.length || owners[0] !== current[0].paperId)) fail('needs-review');
-        if (!current.length) { try { validateSegment(args.name); if (/-(?:en|zh|dual)$/i.test(args.name)) fail(); } catch { fail('needs-review'); } }
+        if (!current.length) { try { validatePaperStem(args.name); } catch { fail('needs-review'); } }
         return { parent, entity: current[0] || null };
     }
     async function verifyObservation(args) {
@@ -368,7 +368,7 @@ export function createLibraryService(dataDir, options = {}) {
         const snapshot = catalog.snapshot();
         const kind = args.paperId ? 'paper' : 'collection', id = entityId(args.paperId || args.collectionId);
         const entity = kind === 'paper' ? catalog.resolvePaper({ paperId: id }) : catalog.resolveCollection({ collectionId: id });
-        validateSegment(args.name); if (kind === 'paper' && /-(?:en|zh|dual)$/i.test(args.name)) fail();
+        (kind === 'paper' ? validatePaperStem : validateSegment)(args.name);
         const expected = args.expectedLocationRevision ?? args.expectedRevision;
         if (expected !== undefined && expected !== (kind === 'paper' ? entity.locationRevision : entity.revision)) fail('conflict');
         if (entity.name === args.name) fail();
@@ -562,10 +562,10 @@ export function createLibraryService(dataDir, options = {}) {
             return postCommit(outcome, id, fingerprint);
         },
         async listTree() {
-            requireReady(); const snapshot = catalog.snapshot(), papers = Object.values(snapshot.papers).filter(p => p.status === 'active'), collections = [];
-            for (const c of Object.values(snapshot.collections).filter(c => c.status !== 'trashed')) {
+            requireReady(); const snapshot = catalog.snapshot(), papers = catalog.listPapers().filter(p => p.status === 'active'), collections = [];
+            for (const c of catalog.listCollections().filter(c => c.status !== 'trashed')) {
                 const m = await metadata.readCollectionMetadata(root, c.collectionId);
-                collections.push({ ...c, note: m.revision === null ? c.note : m.note, papers: papers.filter(p => p.collectionId === c.collectionId), children: Object.values(snapshot.collections).filter(child => child.status !== 'trashed' && child.parentId === c.collectionId).map(child => child.collectionId) });
+                collections.push({ ...c, note: m.revision === null ? c.note : m.note, papers: papers.filter(p => p.collectionId === c.collectionId), children: catalog.listCollections().filter(child => child.status !== 'trashed' && child.parentId === c.collectionId).map(child => child.collectionId) });
             }
             return { revision: snapshot.revision, collections, papers };
         },
@@ -725,14 +725,14 @@ export function createLibraryService(dataDir, options = {}) {
             }
             return postCommit(outcome, id, fingerprint);
         },
-        async importPdfs(args, trustedSource = 'manual') {
+        async importPdfs(args, trustedSource = 'manual', {localOnly=false} = {}) {
             args = captureArgs(args);
             requireReady(); sourceKind(trustedSource); entityId(args.collectionId); const id = operationId(args.operationId);
             if (!Array.isArray(args.sources) || !args.sources.length || args.sources.length > 100) fail();
             const fingerprintValue = requestHash({ kind: 'import', ...args, trustedSource });
             const committed = replay(catalog.snapshot(), id, fingerprintValue); if (committed) return committed;
             let policy = { observedPolicyEpoch: null, observedTranslation: null };
-            if (typeof options.captureIngestPolicy === 'function') {
+            if (!localOnly && typeof options.captureIngestPolicy === 'function') {
                 try { policy = capturePolicy(await options.captureIngestPolicy({ operationId: id, requestHash: fingerprintValue, collectionId: args.collectionId })); } catch { /* Local copy remains available; automatic eligibility stays closed. */ }
             }
             if (policy.observedTranslation?.collectionId !== args.collectionId) policy.observedTranslation = null;
@@ -745,7 +745,7 @@ export function createLibraryService(dataDir, options = {}) {
                         const source = args.sources[index], start = op.steps.length; let handle;
                         try {
                             if (!plain(source) || typeof source.path !== 'string' || !isAbsolute(source.path)) fail();
-                            const name = source.name || basename(source.path).replace(/\.pdf$/i, ''); validateSegment(name); if (/-(?:en|zh|dual)$/i.test(name)) fail();
+                            const name = source.name || basename(source.path).replace(/\.pdf$/i, ''); validatePaperStem(name);
                             const dir = collection.dirPath, target = join(dir, name + '.pdf');
                             if ((await readdir(dir)).some(n => foldName(n) === foldName(name + '.pdf'))) fail('target-exists');
                             const initial = await lstat(source.path, { bigint: true });

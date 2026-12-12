@@ -1,0 +1,25 @@
+DSH 文献工作台 1.2.1  |  Windows 安装指南
+
+一、安装
+
+完整解压 ZIP 后再使用。先安装 DeepSeek Harness Desktop，启动一次，等主界面打开再从“应用 → 退出”关闭。如果曾安装其他同名论文阅读插件，先备份文献、移除冲突插件并保留数据。
+
+双击 Install.cmd，确认显示的是你的 Desktop 安装目录和配置目录，输入 y 再回车。安装器仅调用本机 DSH 自带的桌面安装命令，首次需要联网获取依赖。找不到客户端时，把原版 DeepSeek Harness 安装文件夹拖到 Install.cmd 上。
+
+提示完成后，启动 DSH，确认插件已启用。打开文献工作台，导入 PDF。干净环境首次可能直接打开专注阅读。界面左侧的 Z 是本机 Zotero 入口。
+
+二、按需启用
+
+• Prepare-PDF.cmd  准备批注与整篇翻译所用的 Python 环境。先打开文献库并核对数据目录，退出 DSH 后运行。会按需联网下载体积较大的依赖。也可以在第一次整篇翻译时再准备。
+• Enable-Window.cmd  仅对指定的 Windows x64 DSH 0.2.2-rc.5 或 0.3.0-rc.1 原版创建非官方独立副本，原安装目录保持不变。先关闭 DSH。完成后从提示的位置启动副本。无需此功能时直接用专注阅读。
+• Zotero  打开桌面版，在设置的高级页面中允许本机应用通信。导入前在 Zotero 中选好目标分类。只监听本地拖放的扩展请使用“定位文件”拖入，再关联。
+• 模型、翻译端点、Zotero、专家等第三方扩展及手写许可由使用者自行配置或取得。此包不带私人密钥、用户文献和会话。
+
+三、遇到问题
+
+安装器会按 GitHub 发行清单复核 tgz 内容。安装前可自行对照 Release 中的 SHA256SUMS 验证下载文件。请勿绕过系统或公司的执行限制。也可通过 DSH 插件页安装同目录下的 tgz，或按照 docs/install.md 使用桌面版自带命令安装。
+
+项目主页  https://github.com/fxz729/dsh-paper-workbench
+安装说明  docs/install.md
+Zotero 联动  docs/zotero.md
+独立窗口  desktop/README.md

@@ -6,13 +6,19 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 const driver = fileURLToPath(new URL('../runtime/pdf-annotations.py', import.meta.url));
 const locks = new Map();
+function annotationEngine(dataDir) {
+    return process.platform === 'win32'
+            ? join(dirname(dataDir), '.venv-pdf2zh', 'Scripts', 'python.exe')
+            : join(dirname(dataDir), '.venv-pdf2zh', 'bin', 'python');
+}
+export function hasAnnotationEngine(dataDir) {
+    return existsSync(annotationEngine(dataDir));
+}
 export async function pdfAnnotations(ref, dataDir, request, pythonOverride) {
     const key = ref.pdfPath.toLowerCase();
     const previous = locks.get(key) || Promise.resolve();
     const task = previous.catch(() => {}).then(async () => {
-        const python = pythonOverride || (process.platform === 'win32'
-            ? join(dirname(dataDir), '.venv-pdf2zh', 'Scripts', 'python.exe')
-            : join(dirname(dataDir), '.venv-pdf2zh', 'bin', 'python'));
+        const python = pythonOverride || annotationEngine(dataDir);
         if (!existsSync(python)) return { error: 'PDF 批注引擎不可用，请先安装翻译引擎', code: 'engine-missing' };
         const work = join(dataDir, '.dpr-annotations');
         await mkdir(work, { recursive: true });

@@ -401,7 +401,7 @@ test('legacy long and internal-dot PDF sources can be renamed while new targets 
     const catalog = createCatalog(base), service = createLibraryService(base, { catalog, prepareReaders: gate(base) }); await service.initialize();
     for (let i = 0; i < names.length; i++) {
         const p = catalog.listPapers().find(p => p.name === names[i]), before = hash(await readFile(join(base, 'Topic', names[i] + '.pdf')));
-        await assert.rejects(service.planRename({ paperId: p.paperId, name: 'b'.repeat(121), expectedLocationRevision: 1 }));
+        await assert.rejects(service.planRename({ paperId: p.paperId, name: 'b'.repeat(201), expectedLocationRevision: 1 }));
         const plan = await service.planRename({ paperId: p.paperId, name: 'Short' + i, expectedLocationRevision: 1 });
         await service.applyRename({ planId: plan.planId, operationId: randomUUID() });
         assert.equal(hash(await readFile(catalog.resolvePaper({ paperId: p.paperId }).pdfPath)), before);

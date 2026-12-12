@@ -3,7 +3,7 @@ import {constants,lstatSync,openSync,readSync,fstatSync,closeSync} from 'node:fs
 import {lstat,readdir,open,rename,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
-import {canonicalRoot,claimKey,collectionClaimKey,foldName,validateSegment,validateLegacySegment,validateLegacySegments,resolveCollectionPath,resolvePdfPath} from './collection-paths.js';
+import {canonicalRoot,claimKey,collectionClaimKey,foldName,validatePaperStem,validateSegment,validateLegacySegment,validateLegacySegments,resolveCollectionPath,resolvePdfPath} from './collection-paths.js';
 const MAX_BYTES=8*1024*1024,MAX_ROWS=20000,NOFOLLOW=constants.O_NOFOLLOW||0;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
@@ -43,7 +43,7 @@ function statInfo(st,type){const size=Number(st.size);if(!Number.isSafeInteger(s
 function validStat(v){return keys(v,['dev','ino','size','mtimeNs','ctimeNs','type'])&&['file','directory'].includes(v.type)&&['dev','ino'].every(k=>typeof v[k]==='string'&&/^\d{1,32}$/.test(v[k]))&&['mtimeNs','ctimeNs'].every(k=>typeof v[k]==='string'&&/^-?\d{1,32}$/.test(v[k]))&&Number.isSafeInteger(v.size)&&v.size>=0;}
 function validateArgs(args){
  if(!keys(args,['observationId','segments','name','expectedStat','sourceSignature'])||!UUID.test(args.observationId)||!validStat(args.expectedStat))fail('invalid');validateLegacySegments(args.segments);
- if(Object.hasOwn(args,'name')){validateSegment(args.name);if(args.expectedStat.type!=='file'||!HASH.test(args.sourceSignature)||/-(?:en|zh|dual)$/i.test(args.name))fail('invalid');}
+ if(Object.hasOwn(args,'name')){validatePaperStem(args.name);if(args.expectedStat.type!=='file'||!HASH.test(args.sourceSignature))fail('invalid');}
  else if(args.expectedStat.type!=='directory'||Object.hasOwn(args,'sourceSignature'))fail('invalid');
  return args;
 }
@@ -66,6 +66,7 @@ function validateState(s){
  for(const r of s.imports){const key=JSON.stringify([r.paperId,r.sourceSignature]);if(!keys(r,['paperId','sourceSignature','eligibility'])||!UUID.test(r.paperId)||!HASH.test(r.sourceSignature)||imports.has(key))fail('invalid');eligibility(r.eligibility);imports.add(key);}
  return s;
 }
+const NAME_REVIEW = '新文件或目录名称需要人工确认';
 function locationKey(ref){return Object.hasOwn(ref,'name')?'p:'+claimKey(ref.segments,ref.name):'c:'+collectionClaimKey(ref.segments);}
 // Retain only monotonic evidence already seen by this initialized instance. Fresh starts
 // still build a complete baseline; mutable sampling/status/display fields stay mutable.
@@ -80,7 +81,7 @@ function preserveKnownEvidence(before,next){
 export function createLibraryObserver({dataDir,catalog,registerExisting,getPolicy,getTranslationRules,getGlobalTranslationRule=()=>({enabled:false,epoch:0}),stableMs=10000,now=Date.now}={}){
  if(!catalog||typeof catalog.snapshot!=='function'||![registerExisting,getPolicy,getTranslationRules,getGlobalTranslationRule,now].every(x=>typeof x==='function')||!Number.isSafeInteger(stableMs)||stableMs<0)fail('invalid');
  const root=canonicalRoot(dataDir),file=join(root,'.dpr-library-observer.json'),lockFile=file+'.lock';
- let initialized=false,stopped=false,broken=false,lastError=null,cached=initial(),tail=Promise.resolve(),scanWork=null;
+ let initialized=false,stopped=false,broken=false,lastError=null,cached=initial(),tail=Promise.resolve(),scanWork=null,recoveryWork=null;
  const caps=new Map(),work=new Set();
  const clock=()=>{const value=now();if(!Number.isSafeInteger(value)||value<0)fail('invalid');return value;};
  function ready(){if(stopped)fail('stopped');if(broken||!initialized)fail('invalid');}
@@ -136,7 +137,7 @@ export function createLibraryObserver({dataDir,catalog,registerExisting,getPolic
     const existing=directory?currentCollection(snap,item.segments):currentPaper(snap,item.segments,item.name);item.existing=existing||null;
     const owners=directory?snap.collectionClaims[collectionClaimKey(item.segments)]:snap.claims[claimKey(item.segments,item.name)];
     if(!existing&&owners?.length)item.review='旧位置已有历史身份，请使用ID核对';
-    if(!existing&&!item.review){try{if(directory)validateSegment(item.segments.at(-1));else validateSegment(item.name);}catch{item.review='新文件或目录名称需要人工确认';}}
+    if(!existing&&!item.review){try{if(directory)validateSegment(item.segments.at(-1));else validatePaperStem(item.name);}catch{item.review=NAME_REVIEW;}}
     entries.push(item);if(directory&&!item.review)await walk(item.segments);
    }
   }await walk([]);return entries;
@@ -144,12 +145,21 @@ export function createLibraryObserver({dataDir,catalog,registerExisting,getPolic
  async function observe(s,classification){
   const snap=catalogView(),entries=await inventory(snap);s.generation++;
   for(const item of entries){const key=locationKey(item);let row=s.observations.find(r=>r.key===key);
+   const retryNameReview = !initialized && row?.state === 'needs-review' && row.reason === NAME_REVIEW
+     && !row.registration && Object.hasOwn(item, 'name');
    // A previously observed physical identity at an unclaimed new name is evidence for review,
    // not permission to upgrade a baseline/old observation into a fresh live import.
-   if(!row&&!item.existing&&s.observations.some(r=>r.key!==key&&r.expectedStat.type===item.expectedStat.type&&r.expectedStat.dev===item.expectedStat.dev&&r.expectedStat.ino===item.expectedStat.ino))item.review='已有文件身份出现在新位置，请确认改名或移动';
+   if((!row||retryNameReview)&&!item.existing&&!item.review&&s.observations.some(r=>r.key!==key&&r.expectedStat.type===item.expectedStat.type&&r.expectedStat.dev===item.expectedStat.dev&&r.expectedStat.ino===item.expectedStat.ino))item.review='已有文件身份出现在新位置，请确认改名或移动';
    if(!row){const collection=Object.hasOwn(item,'name')?currentCollection(snap,item.segments):item.existing;const q=await qualification(collection?.collectionId,classification);row={observationId:randomUUID(),key,segments:item.segments,...(Object.hasOwn(item,'name')?{name:item.name}:{}),expectedStat:item.expectedStat,classification,...q,firstGeneration:s.generation,since:clock(),samples:1,state:item.review?'needs-review':'pending'};if(item.review)row.reason=item.review;s.observations.push(row);}
    else if(equal(row.expectedStat,item.expectedStat))row.samples++;else{row.expectedStat=item.expectedStat;row.since=clock();row.samples=1;}
    if(item.review){row.state='needs-review';row.reason=item.review;continue;}
+   if (retryNameReview && !item.existing) {
+    // Recover previously rejected names as baseline files without replaying old automation.
+    row.state = 'pending';
+    row.classification = 'baseline';
+    row.observedPolicyEpoch = row.observedTranslation = row.observedGlobalTranslationEpoch = null;
+    delete row.reason;
+   }
    if(item.existing&&!row.registration){row.state='registered';if(item.existing.paperId)row.paperId=item.existing.paperId;row.collectionId=item.existing.collectionId;row.eligibility=row.paperId?s.imports.find(i=>i.paperId===row.paperId)?.eligibility??null:null;}
   }
   s.baselineComplete=true;return entries;
@@ -187,6 +197,9 @@ export function createLibraryObserver({dataDir,catalog,registerExisting,getPolic
  async function scan(){
   ready();if(scanWork)return scanWork;const task=(async()=>{const ids=await fence(async(s,save)=>{ready();await observe(s,'live');await save();return s.observations.filter(r=>r.state==='pending'&&(r.registration||r.samples>=2&&clock()-r.since>=stableMs)).sort((a,b)=>a.segments.length-b.segments.length||Number(Object.hasOwn(a,'name'))-Number(Object.hasOwn(b,'name'))).map(r=>r.observationId);});for(const id of ids){if(stopped)break;await registerOne(id);}return snapshot();})();scanWork=task;work.add(task);try{return await task;}finally{work.delete(task);scanWork=null;}
  }
+ async function recoverBaseline(){
+  ready();if(recoveryWork)return recoveryWork;const task=(async()=>{const ids=await fence(async(s,save)=>{ready();await observe(s,'baseline');await save();return s.observations.filter(r=>r.state==='pending').sort((a,b)=>a.segments.length-b.segments.length||Number(Object.hasOwn(a,'name'))-Number(Object.hasOwn(b,'name'))).map(r=>r.observationId);});for(const id of ids){if(stopped)break;await registerOne(id);}return snapshot();})();recoveryWork=task;work.add(task);try{return await task;}finally{work.delete(task);recoveryWork=null;}
+ }
  function authorizeDiscovery(proof,args){
   if(!initialized||stopped||broken||!caps.has(proof))return null;
   try{const detached=detach(args);validateArgs(detached);const cap=caps.get(proof),s=load().state,row=s.observations.find(r=>r.observationId===cap.observationId);if(!s.baselineComplete||!row||row.state==='needs-review'||!row.registration||canonical(detached)!==cap.args||!equal(detached,row.registration))return null;const q=discoveryQualification(row);return equal(q,cap.qualification)?detach(q):null;}catch{return null;}
@@ -205,5 +218,5 @@ export function createLibraryObserver({dataDir,catalog,registerExisting,getPolic
  }
  function snapshot(){return {initialized,baselineComplete:cached.baselineComplete,generation:cached.generation,pending:cached.observations.filter(r=>r.state!=='registered').map(r=>({observationId:r.observationId,segments:[...r.segments],...(Object.hasOwn(r,'name')?{name:r.name}:{}),state:r.state,...(r.reason?{reason:r.reason}:{})})),...(lastError?{error:lastError}:{})};}
  async function stop(){stopped=true;caps.clear();await Promise.allSettled([...work]);await tail;}
- return {initialize,scan,snapshot,withPolicyFence,authorizeDiscovery,captureIngestPolicy,rememberImport,getEligibility,stop};
+ return {initialize,scan,recoverBaseline,snapshot,withPolicyFence,authorizeDiscovery,captureIngestPolicy,rememberImport,getEligibility,stop};
 }

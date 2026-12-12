@@ -1,114 +1,91 @@
-# DSH Paper Workbench · 文献工作台
+# DSH 文献工作台
 
-把文献库管理、PDF 阅读和 DSH 原生 AI 伴读放进同一个工作区。
+在 DeepSeek Harness 中管理文献、阅读 PDF，围绕每篇论文延续自己的对话。可以连接本机 Zotero，用它整理书目和识别 PDF。
 
-**核心入口是文献管理工具 `library_manage`**：让模型创建嵌套文献库、维护库备注、复制导入 PDF、保存已有摘要，再按需规划摘要生成与物理命名。图形界面提供文献树、目录导入、库备注、摘要生成和改名预览入口。
+**[下载 Windows 完整安装包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.2.1/DSH-Paper-Workbench-1.2.1-Windows.zip)**　·　[通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.2.1/fxz729-dsh-paper-workbench-1.2.1.tgz)　·　[发行说明与校验](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.2.1)
 
-- 仓库：[fxz729/dsh-paper-workbench](https://github.com/fxz729/dsh-paper-workbench)
-- 包名：`@fxz729/dsh-paper-workbench`，版本：`1.0.1`
-- 运行要求：DeepSeek Harness `0.2.2-rc.1`、Node.js `>=24.9.0`。其他宿主版本需另行验证。
+[安装与升级](docs/install.md) · [Zotero 联动](docs/zotero.md) · [使用手册](docs/usage.md) · [模型与数据设置](docs/configuration.md) · [验证范围](docs/release/verification.md)
 
-## 能做什么
+## 三步开始
 
-| 工作流 | 功能 |
-| --- | --- |
-| **文献管理** | 嵌套文献库、本地库备注、非覆盖 PDF 导入、稳定 `paperId`／`collectionId`、带计划与确认的物理改名 |
-| **摘要与命名** | 展示论文摘要、界面按需生成、模型已有摘要直接本地保存；全局自动摘要／命名默认关闭，仅处理启用后符合资格的新文献 |
-| **阅读与伴读** | 文献树、PDF、DSH 原生聊天三栏；普通工作区也可在右侧阅读文献；页码跳转、选文提问、转录检索与学习记录 |
-| **批注与墨迹** | 阅读器注释及可选手写墨迹；原文、中文版与双语版的墨迹独立保存 |
-| **整篇翻译** | OpenAI 兼容 API + BabelDOC；后台队列、暂停／恢复、失败重试、有效译本检查；独立的全局或按库自动翻译 |
-| **可选增强** | 本地 PDF 文本层转录、可选 MinerU OCR、embedding 与重排 |
-
-### 文献管理工具
-
-直接对 DSH 中的模型说：
-
-> 建一个“课题／方法”子库，备注写“优先阅读可复现实验”。把指定目录中的 PDF 复制导入，保留外部原件。
->
-> 这篇论文我已有摘要，帮我保存为本地摘要，不再调用生成 API。
->
-> 先为新论文列出摘要和命名计划，等我确认费用后再执行。
-
-工具动作固定为：
-
-| Action | 用途 |
-| --- | --- |
-| `list` | 读取库树与文献 |
-| `create_collection` | 创建根库或子库，附本地备注 |
-| `update_collection` | 修改备注；库名变更先返回改名计划，再按计划确认执行 |
-| `import_pdfs` | 复制外部 PDF 到指定库，同名不覆盖，保留源文件 |
-| `get_paper` | 读取论文或文献库详情 |
-| `update_paper` | 本地保存模型已知摘要与书目信息 |
-| `plan_enrichment` | 生成摘要／命名费用计划 |
-| `run_enrichment` | 经宿主确认后执行指定计划 |
-| `set_automation` | 设置全局自动摘要／命名；开启新功能需费用确认 |
-| `job_status` | 查询任务状态 |
-
-工具不提供删除或任意配置修改动作。`confirmCosts: true` 表达费用意愿；实际执行仍核对宿主对本次工具调用的授权。更多示例见[使用指南](<docs/usage.md>)。
-
-以下管理画面使用隔离演示环境：虚构资料、生产组件与真实本地 Host/runtime，周围宿主外壳使用替身，不含真实模型会话。
-
-![文献管理：嵌套文献库与库备注编辑的隔离演示](<docs/images/library-management.png>)
-
-## 界面预览
-
-以下截图同样使用虚构文献与自产 PDF，展示生产阅读器、详情与批量页面；宿主外壳使用替身，未输入许可的墨迹功能正常保持禁用。演示不调用模型服务。
-
-![文献树与 PDF 阅读器的隔离演示](<docs/images/workbench.png>)
-
-| 文献摘要与全局自动开关 | 批量翻译与候选筛选 |
-| --- | --- |
-| ![文献摘要页面，展示虚构资料与默认关闭的自动功能](<docs/images/paper-details.png>) | ![批量翻译页面，展示虚构资料与翻译候选筛选](<docs/images/batch-translation.png>) |
-
-## 安装
-
-**迁移前先备份整个文献库。** 默认数据目录沿用 `~/.dsh-paper-reader/data`。同一 DSH profile 中，请只启用本插件或上游 `@ggboy123/dsh-paper-reader` 中的一份，避免同名工具与路由冲突。
-
-在 DSH Desktop 的“插件 → 添加插件”中输入下面的 Release `.tgz` 安装包地址，安装后启用。发行包、版本说明和 SHA-256 校验和见 [v1.0.1 Release](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.0.1)：
+1. 安装并启动一次 DeepSeek Harness Desktop，然后从应用菜单完全退出。已有文献请先备份。若安装了上游论文插件，先移除冲突插件，保留数据。
+2. Windows 用户将 ZIP 全部解压，双击 `Install.cmd`，核对目录后输入 `y` 并回车。其他支持的宿主可在插件页添加以下安装地址。
 
 ```text
-https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.1/fxz729-dsh-paper-workbench-1.0.1.tgz
+https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.2.1/fxz729-dsh-paper-workbench-1.2.1.tgz
 ```
 
-普通 Web profile 的 CLI 示例：
+3. 启动 DSH，确认插件已启用，点击**文献工作台**。导入一份 PDF 即可阅读。需要安装 PDF 批注和翻译环境时可运行 `Prepare-PDF.cmd`。独立系统窗口是可选功能，使用前阅读[窗口版条件](desktop/README.md)。
 
-```bash
-dsh plugin --profile web add https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.0.1/fxz729-dsh-paper-workbench-1.0.1.tgz
-```
+安装器使用 DSH 自带的桌面版命令，首次使用需要联网获取依赖。完整包包含安装工具、插件、图文说明及可选窗口工具。模型、翻译服务、Zotero、手写许可和第三方扩展使用你自己的配置。此项目与上述服务均独立。
 
-Desktop 安装或替换插件后，请完全退出并重新打开 DSH，使后端模块与前端页面版本一致。
+![在真实 DSH 阅读窗口中查看示例 PDF，右侧打开当前论文的原生对话](docs/images/reading.png)
 
-该 CLI 示例操作 `web` profile，Desktop 使用自己的 profile。也可添加本仓库的自定义插件索引后从“发现”页面安装；步骤与社区收录进度见[安装和市场](<docs/marketplace.md>)。
+## 从一个问题开始
 
-## 开始使用
+1. 在**文献工作台**新建专题，导入 PDF 或文件夹。已有 Zotero 文库时，点工具栏 **Z**，搜索题名、作者或 DOI，选中条目后预览导入。
+2. 打开论文，在右侧直接阅读。点击**本篇对话**，或选中文字后选**发送到本篇对话**。不同论文的会话单独排列。同一篇可以保留多次讨论。
+3. 对需要查证的句子点**摘录**。在书签图标中打开**目录**，搜索目标章节。按 `Alt + ←` 返回之前的阅读位置，按 `Alt + →` 再次前进。
+4. 准备写作时，复制带文献名、版本和页码的 Markdown 摘录。已关联 Zotero 的条目还可以查看批注、复制 DOI 和 BibTeX，或回到 Zotero 查看原件。
 
-1. 启用插件，打开“文献库”，创建文献库或子库。
-2. 上传 PDF，或选择目录并检查导入预览。目录内 PDF 递归收集到同一目标专题，同名与译文产物跳过，原目录保留。
-3. 打开文献：在文献工作台三栏中阅读，也可切回普通工作区使用右侧伴读。
-4. 在“文献摘要”中阅读或生成摘要，在“库备注”中编辑本地备注；自动开关初始保持关闭。
-5. 需要整篇翻译时再配置兼容端点；聊天模型仍由 DSH provider 管理。
+## 文献库
 
-手写墨迹使用 tldraw SDK 5.6.0。**生产使用需要每位用户自行取得并输入有效 tldraw 许可 key**；仓库与安装包不提供私人 key，许可校验保持启用。普通 PDF 阅读与文献管理可单独使用。
+![独立阅读窗口中的嵌套专题、最近阅读、收藏和语言标识](docs/images/library.png)
 
-## 费用与数据
+- 管理嵌套专题、备注和摘要，搜索、收藏、浏览最近打开的论文。在专题和文献行的更多菜单里管理名称、查看路径和设置自动任务。
+- 复制导入，保留来源。遇到同名、文件变化和版本冲突时先核对。通过工作台重命名可保留文献 ID 与历史关联。
+- 阅读器支持右栏、应用内专注阅读，以及兼容客户端上的系统独立窗口。主界面的普通对话仍然保存在原工作区。
+- 可调字号、行距、默认打开方式、对话区域比例与分屏联动。笔记工具首次收起，之后记住最后一次选择。
 
-- 本地库备注、已有摘要保存与普通文献盘点在本地执行。
-- 翻译、摘要／命名生成、云端 OCR、embedding 与重排会使用各自配置的服务；配置连接测试也可能产生请求和费用。
-- 自动摘要／命名为**全局、默认关闭、future-only**策略，覆盖未来子库；启用时已有文献不回填。自动命名会实际重命名 PDF 及受管理的关联文件。
-- 自动翻译与摘要／命名分别控制。全局翻译覆盖当前与未来文献库；按库规则只作用于指定 CID。关闭自动翻译停止新增入队，已入队任务由队列“暂停”控制后续执行。
-- 许可 key、端点凭据与私人文献应保留在用户自己的环境中；详见[配置说明](<docs/configuration.md>)和[安全说明](<SECURITY.md>)。
+## Zotero 与工作台
 
-## 文档与验证
+| 任务 | 入口与结果 |
+| --- | --- |
+| 连接个人文库 | 自动检测本机端口，也可指定 localhost 地址。显示桌面版本、连接状态和当前导入目标。 |
+| 从 Zotero 导入 | 分类、关键词与标签检索。预览选中条目，一条多附件时可在详情里选定 PDF。复制原件及书目信息，使用文件指纹去重。 |
+| 把 PDF 送给 Zotero | 默认走 Zotero Connector 的独立 PDF 导入，识别由 Zotero 决定。也可选择书目与附件、仅书目，或定位原文件后手动拖放。 |
+| 更新与核对 | 已关联条目可手动核对两边文件并刷新书目缓存。可选只读定时同步。文件不一致时保留两边副本，已编辑的本地摘要受保护。 |
+| 写作与回查 | 打开条目或附件，查看笔记、文字批注，复制条目链接、DOI 或 BibTeX。解除关联保留两端记录。 |
 
-- [使用指南](<docs/usage.md>)：文献管理工具、界面、阅读与删除恢复。
-- [配置说明](<docs/configuration.md>)：模型、翻译、OCR、许可与数据目录。
-- [开发指南](<docs/development.md>)：维护源码、构建与隔离验证。
-- [安装和市场](<docs/marketplace.md>)：Release 资产、自定义索引与发布状态。
-- [发布验证记录](<docs/release/verification.md>)：由发布维护者记录具体命令、范围与待验项。
-- [变更记录](<CHANGELOG.md>) · [贡献指南](<CONTRIBUTING.md>)。
+![本机 Zotero 的真实搜索页，演示条目取自独立测试库](docs/images/zotero.png)
 
-验证记录分别说明本地业务、SDK 注册和实际宿主 GUI 的验收范围；界面演示的范围见上方截图说明。
+## 阅读与伴读
 
-## 来源与许可
+| 按篇组织的原生对话 | 目录、书签与摘录 |
+| --- | --- |
+| ![在阅读窗口中展开已安装的专家插件](docs/images/experts.png) | ![带页码的摘录和 Markdown 复制](docs/images/excerpts.png) |
 
-本项目基于 [GGboya/dsh-paper-reader 1.6.1](https://github.com/GGboya/dsh-paper-reader) 扩展，保留 GGboya 的 MIT 版权与许可。应用代码采用 [MIT](<LICENSE>)；tldraw、PDF.js、字体等资源遵循各自原许可，详见[第三方声明](<THIRD_PARTY_NOTICES.md>)。本项目是独立扩展，不以 DSH 官方插件身份发布。
+- DSH 原生输入、消息排版、权限、附件、模型和已安装插件。专家、记忆、PUA 等来自宿主配置。未安装某个扩展时不会出现对应功能。
+- 连续阅读与单页翻页、适宽、页码、正文查找、阅读进度、章节定位、页内跳转与返回。PDF 没有内置目录时可使用书签或全文查找。
+- 选区提问、划词翻译、公式辅助。支持原文、中文、双语、分屏视图，书签与摘录区分文献和视图。书签、摘录、偏好和最近阅读存放于本机客户端。
+- 可选原生 PDF 批注与手写墨迹。原生批注需要 Python 组件，首次写入前会备份 PDF。手写墨迹单独保存，使用 tldraw 5.6.0，需用户自行取得生产许可。
+
+## 批量翻译与设置
+
+| 先核对语言再入队 | 阅读与对话偏好 |
+| --- | --- |
+| ![批量翻译、语言筛选与后台队列](docs/images/translation.png) | ![工作台设置页](docs/images/preferences.png) |
+
+批量页分开加载队列和文献。**待翻译**只列出符合条件的英文原件，排除已识别的中文原文、已有译本、已排队和不能判断语言的文件。待确认记录可逐条、按搜索结果或全部移除，支持恢复。移除提醒不会删除 PDF。
+
+支持多个兼容端点、自动翻译、暂停后续任务、失败重试、摘要与命名计划。整篇翻译使用 BabelDOC。OCR、向量检索与重排按需配置。启用模型、外部服务或 Zotero 的自动识别及同步前，请确认数据去向与费用。正常阅读、查找和本地摘录无需配置付费服务。
+
+## 在 DSH 中管理文献
+
+`library_manage` 支持列出文献、建库、编辑备注、复制导入、读取与写入书目、预览和执行摘要或命名计划、设置自动化及查看任务。还提供 `list_papers`、`transcribe_pdf`、`search_paper`、`study_progress` 和 `study_update`。示例指令如下。
+
+> 在“研究设计”下建一个“复现资料”子库，保存我的库备注。先列出准备导入的 PDF 和同名冲突，等我确认后再复制。
+>
+> 为当前文献整理已有摘要。需要调用生成服务或实际改名时，先给我看计划。
+
+Zotero 的联动操作由界面发起。模型工具不会自动获得 Zotero 写入权限。
+
+## 安装前请看
+
+安装包名为 `@fxz729/dsh-paper-workbench`。实测环境为 Windows x64、DSH Desktop 0.2.2-rc.5 与 0.3.0-rc.1、Zotero 10.0.10。**原版 DSH 可直接使用应用内专注阅读**。真正的独立系统窗口需要宿主提供接口，兼容的 Windows 安装可以选择[另建窗口版副本](desktop/README.md)。普通插件不会改写客户端。DSH 更新后应从匹配的新客户端重新创建窗口副本。原版与副本使用同一个 desktop 配置，避免同时运行。
+
+截图使用运行中的 DSH、插件与专门编写的样本文献。会话界面为本地演示，未向模型发送消息。显示效果随宿主主题、插件及窗口大小变化。参考了 [Sioyek 的目录与位置跳转](https://github.com/ahrm/sioyek) 和 [Zotero 的笔记与引文流程](https://www.zotero.org/support/pdf_reader)。
+
+[开发与构建](docs/development.md) · [变更记录](CHANGELOG.md) · [安全说明](SECURITY.md) · [第三方许可](THIRD_PARTY_NOTICES.md)
+
+独立社区插件，基于 [GGboya/dsh-paper-reader](https://github.com/GGboya/dsh-paper-reader) 1.6.1 扩展。应用代码采用 [MIT 许可](LICENSE)，保留原作者版权声明。DSH、Zotero 及各第三方插件由各自项目维护。

@@ -11,7 +11,7 @@ const { registerRoutes } = await import('../dist/host.js');
 import { createPaperRuntime } from '../dist/library-runtime.js';
 import { ShortTextError } from '../dist/transcribe.js';
 const pdf = '%PDF-1.4\n' + 'fixture'.repeat(30);
-async function fixture(t, rows = [], automationState) {
+async function fixture(t, rows = [], automationState, admission) {
   const root = await mkdtemp(join(tmpdir(), 'dpr-host-library-'));
   await mkdir(join(root, 'parent', 'child'), { recursive: true });
   await writeFile(join(root, 'parent', 'child', 'paper.pdf'), pdf);
@@ -29,15 +29,15 @@ async function fixture(t, rows = [], automationState) {
   let inspectSessions;
   const setSessionInspector = runtime.setSessionInspector;
   runtime.setSessionInspector = inspector => { inspectSessions = inspector; return setSessionInspector(inspector); };
-  const ctx = { webServer: { register: r => { register = r.handler; return () => {}; } },
-    connection: { requestRejection: () => undefined },
+  const ctx = { webServer: { register: r => { assert.equal(r.auth,'required'); register = r.handler; return () => {}; } },
+    connection: admission?.connection ?? { requestRejection: () => undefined },
     sessionController: { list: async () => ({ items: structuredClone(rows) }), create: async s => { rows.push({ ...s, blank: true, running: false }); return s; } },
     workspaceController: { create: async () => ({ workspace: { workspaceId: 'workspace' } }) },
     workspaceRegistry: { archivedSessionIds: [], archiveSession: async () => {} },
     effect: fn => { dispose = fn(); },
   };
   registerRoutes(ctx, { dataDir: root, translate: {} }, { runtime });
-  const server = http.createServer((req, res) => register(req, res));
+  const server = http.createServer((req, res) => register(req, res, admission?.peer));
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const origin = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => { await dispose(); await runtime.stop(); await new Promise(r => server.close(r)); });
@@ -117,6 +117,26 @@ test('new sublibraries share the same root and upload bytes enter stable catalog
   assert.equal(response.status, 200);
   const uploaded = await response.json(); assert.ok(uploaded.paperId);
   assert.equal(f.runtime.catalog.resolvePaper({ paperId: uploaded.paperId }).origin, 'import');
+});
+test('upload preserves long PDF filenames and registers the original bytes', async t => {
+  const f = await fixture(t);
+  const name = 'Digital Prior Art Linkages and the Technological Breadth of Green Inventions Patent Evidence from Chinese High End Equipment Manufacturing Enterprises';
+  const upload = async filename => fetch(f.origin + '/paper-reader/api/library/upload', {
+    method: 'POST',
+    headers: { origin: f.origin, 'x-dpr-collection-id': f.paper.collectionId, 'x-dpr-name': encodeURIComponent(filename) },
+    body: pdf,
+  });
+  const response = await upload(name + '.pdf');
+  const result = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(result));
+  assert.equal(result.name, name);
+  assert.equal(await readFile(join(f.root, 'parent', 'child', name + '.pdf'), 'utf8'), pdf);
+  assert.equal((await upload(name + '.pdf')).status, 409);
+  assert.equal((await upload('../' + name + '.pdf')).status, 400);
+  assert.equal((await upload('x'.repeat(252) + '.pdf')).status, 400);
+  const link = await f.request('/api/paper?paperId=' + result.paperId);
+  assert.equal(link.status, 200);
+  assert.equal(link.value.name, name);
 });
 test('prepared reader leases reject ink writes before altering sidecars', async t => {
   const f = await fixture(t), paperId = f.paper.paperId;
@@ -393,4 +413,20 @@ test('global translation requires explicit scope, boolean and fee confirmation, 
   const disabled = await f.request('/api/automation', { scope: 'global', enabled: false });
   assert.equal(disabled.status, 200); assert.equal(disabled.value.globalEnabled, false);
   assert.equal(f.calls(), 0);
+});
+
+test('Desktop 0.3 requires a live admitted peer without the legacy Connection check',async t=>{
+  const admission={connection:{}};
+  const f=await fixture(t,[],undefined,admission);
+  const call=()=>f.request('/api/library/tree');
+  assert.equal((await call()).status,401);
+  const session=new AbortController();
+  admission.peer={signal:session.signal};
+  assert.equal((await call()).status,200);
+  session.abort();
+  assert.equal((await call()).status,401);
+});
+test('Desktop 0.2 denial remains binding even if a peer is supplied',async t=>{
+  const f=await fixture(t,[],undefined,{connection:{requestRejection:()=>403},peer:{signal:new AbortController().signal}});
+  assert.equal((await f.request('/api/library/tree')).status,403);
 });

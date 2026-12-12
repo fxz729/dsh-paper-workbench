@@ -697,7 +697,8 @@ export async function translateSelection(endpoint, source, deps = {}) {
     const baseUrl = endpoint.baseUrl ?? '';
     const apiKey = endpoint.apiKey ?? '';
     const model = endpoint.model ?? '';
-    if (!baseUrl || !apiKey || !model) {
+    const router = deps.router;
+    if ((!router && (!baseUrl || !apiKey || !model)) || (router && !model)) {
         throw new SelectionTranslateError('no-endpoint', 503, '未配置翻译端点：在阅读器里点 ⚙ 填写（OpenAI 兼容端点即可）');
     }
     const cache = deps.cache ?? selectionCache;
@@ -706,6 +707,24 @@ export async function translateSelection(endpoint, source, deps = {}) {
     if (hit !== undefined) {
         const v = verifyFormulas(source, hit);
         return { translation: hit, model, cached: true, ms: 0, formulaTotal: v.total, formulaKept: v.kept, formulaLost: v.lost };
+    }
+    if (router) {
+        const started = Date.now();
+        let data;
+        try {
+            data = await router.request({ body: buildRequestBody(model, source, baseUrl), signal: deps.signal, kind: 'selection' });
+        } catch (err) {
+            if (err?.code === 'all-providers-unavailable') throw new SelectionTranslateError('upstream', 503, '翻译服务暂时不可用，请稍后重试');
+            throw new SelectionTranslateError('upstream', 502, `上游请求失败：${sanitizeDetail(networkDetail(err), apiKey)}`);
+        }
+        const content = data?.choices?.[0]?.message?.content;
+        if (typeof content !== 'string' || !content.trim()) throw new SelectionTranslateError('upstream', 502, '端点没有返回补全内容（choices[0].message.content 为空）');
+        const translation = stripPrefix(stripFence(content));
+        const ms = Date.now() - started;
+        cache.set(key, translation);
+        const v = verifyFormulas(source, translation);
+        (deps.log ?? (() => {}))({ model, status: 200, ms, chars: source.length });
+        return { translation, model, cached: false, ms, formulaTotal: v.total, formulaKept: v.kept, formulaLost: v.lost };
     }
     const fetchImpl = (deps.fetchImpl ?? globalThis.fetch);
     const url = baseUrl.replace(/\/+$/, '') + '/chat/completions';
@@ -766,7 +785,7 @@ export async function translateSelection(endpoint, source, deps = {}) {
     cache.set(key, translation);
     const v = verifyFormulas(source, translation);
     // 日志白名单：只有 model/status/ms/chars（§3.7③）——key 与 baseUrl 永不出现
-    const log = deps.log ?? ((info) => console.log('[dsh-paper-reader] translate-selection', JSON.stringify(info)));
+    const log = deps.log ?? ((info) => console.log('[@fxz729/dsh-paper-workbench] translate-selection', JSON.stringify(info)));
     log({ model, status: 200, ms, chars: source.length });
     return { translation, model, cached: false, ms, formulaTotal: v.total, formulaKept: v.kept, formulaLost: v.lost };
 }

@@ -28,6 +28,21 @@ const busy = new Map();
 const TRANSLATE_TIMEOUT_MS = 45 * 60 * 1000;
 /** 失败时保留的日志尾巴长度。 */
 const MAX_TAIL_CHARS = 1200;
+function redactSecret(value, secret) {
+    return secret && value ? String(value).split(secret).join('[REDACTED]') : String(value ?? '');
+}
+async function resolveEndpoint(endpoint, options = {}) {
+    const resolved = typeof options.endpointResolver === 'function' ? await options.endpointResolver(endpoint) : endpoint;
+    // resolveTranslateEndpoint 返回 { endpoint, source } 包装；host 把整个返回值交给解析器，
+    // 这里统一解包，否则 endpoint.baseUrl 为空会被 precheck 判成「翻译端点未配置」。
+    return resolved && typeof resolved === 'object' && 'endpoint' in resolved ? resolved.endpoint : resolved;
+}
+export function translationConcurrency(endpoint = {}) {
+    const value = endpoint?.concurrency;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) return 2;
+    return Math.min(64, value);
+}
+
 export function isUpstreamOutage(event) {
     return Number.isSafeInteger(event?.attempts) && Number.isSafeInteger(event?.http5xx)
         && event.http5xx >= 10 && event.http5xx <= event.attempts && event.http5xx / event.attempts >= 0.5;
@@ -85,7 +100,7 @@ function babeldocFlags(bin) {
             try {
                 execFile(bin, ['--help'], { timeout: 60000 }, (err, stdout, stderr) => {
                     if (err)
-                        console.warn('[dsh-paper-reader] babeldoc --help 探测失败，按最老参数集运行:', err.code ?? err.message);
+                        console.warn('[@fxz729/dsh-paper-workbench] babeldoc --help 探测失败，按最老参数集运行:', err.code ?? err.message);
                     const flags = new Set();
                     for (const m of ((stdout ?? '') + '\n' + (stderr ?? '')).matchAll(/--[a-z0-9-]+/g)) {
                         flags.add(m[0].slice(2));
@@ -95,7 +110,7 @@ function babeldocFlags(bin) {
             }
             catch (e) {
                 // 某些受限环境（沙箱里跑 node）连探测进程都起不来：只丢可选参数，别拖垮整次翻译
-                console.warn('[dsh-paper-reader] babeldoc --help 无法执行，按最老参数集运行:', e instanceof Error ? e.message : String(e));
+                console.warn('[@fxz729/dsh-paper-workbench] babeldoc --help 无法执行，按最老参数集运行:', e instanceof Error ? e.message : String(e));
                 res(new Set());
             }
         });
@@ -109,22 +124,23 @@ function babeldocFlags(bin) {
  * babeldoc 缺失时不再报错：后台自动走 uv 安装链路（首次约几分钟），
  * 期间 zhStatus.phase 展示安装进度，装完直接接着翻译。
  */
-export async function startTranslation(ref, dataDir, endpoint) {
+export async function startTranslation(ref, dataDir, endpoint, options = {}) {
+    endpoint = await resolveEndpoint(endpoint, options);
     const st = zhStatus(ref);
     if (st.zh || st.dual)
         return { started: false, reason: 'already-exists' };
     if (st.busy)
         return { started: false, reason: 'busy' };
-    const pre = precheck(endpoint);
+    const pre = precheck(endpoint, options.router);
     if (pre)
         return pre;
     const firstRun = !(await findBabeldoc(dataDir));
-    void runPipeline(ref, dataDir, endpoint);
+    void runPipeline(ref, dataDir, endpoint, undefined, options);
     return { started: true, firstRun };
 }
 /** 端点预检：不齐全时返回与 startTranslation 同形的失败结果。 */
-function precheck(endpoint) {
-    if (!endpoint.baseUrl || !endpoint.apiKey || !endpoint.model) {
+function precheck(endpoint, router) {
+    if ((!router && (!endpoint?.baseUrl || !endpoint?.apiKey || !endpoint?.model)) || (router && !endpoint?.model)) {
         // code 供前端判定「该弹配置表单了」，别让它去匹配中文文案
         return {
             started: false,
@@ -135,12 +151,13 @@ function precheck(endpoint) {
     return null;
 }
 /** 后台流水线：确保 babeldoc 可用（缺失则自动安装）→ 拉起翻译。 */
-export async function runQueuedTranslation(ref, dataDir, endpoint, signal, force = false) {
+export async function runQueuedTranslation(ref, dataDir, endpoint, signal, force = false, options = {}) {
+    endpoint = await resolveEndpoint(endpoint, options);
     signal.throwIfAborted();
     const st = zhStatus(ref);
     if (!force && (st.zh || st.dual)) return 'skipped';
     if (st.busy) throw new Error('另一翻译任务正在使用该文献');
-    const pre = precheck(endpoint);
+    const pre = precheck(endpoint, options.router);
     if (pre) throw new Error('翻译端点未配置');
     if (force) {
         await rm(zhPdfPath(ref), { force: true });
@@ -159,7 +176,7 @@ export async function runQueuedTranslation(ref, dataDir, endpoint, signal, force
             ref = { ...ref, sourceSnapshot };
         }
         signal.throwIfAborted();
-        await runPipeline(ref, dataDir, endpoint, signal);
+        await runPipeline(ref, dataDir, endpoint, signal, options);
     } finally {
         if (inputDir) {
             // Remove only this invocation's owned snapshot; never recurse over user data.
@@ -170,29 +187,29 @@ export async function runQueuedTranslation(ref, dataDir, endpoint, signal, force
     signal.throwIfAborted();
     const result = zhStatus(ref);
     if (result.error || (!result.zh && !result.dual)) {
-        const error = new Error('翻译未完成');
-        if (result.code === 'upstream-unavailable') error.code = result.code;
+        const error = new Error(result.error || '翻译未完成');
+        if (result.code) error.code = result.code;
         throw error;
     }
     return 'done';
 }
-async function runPipeline(ref, dataDir, endpoint, signal) {
+async function runPipeline(ref, dataDir, endpoint, signal, options = {}) {
     const setPhase = (phase) => busy.set(ref.pdfPath, { phase });
     try {
         setPhase('正在检查翻译引擎…');
         // DPR_SKIP_ENGINE_ENSURE=1：跳过「自检 + 缺失则自动安装」，只用现成的 babeldoc
         // （受限环境里起不了探测子进程时手工兜底用，正常路径永远走 ensureBabeldoc）
-        const bin = process.env.DPR_SKIP_ENGINE_ENSURE === '1'
+        const bin = options.launcher ? (options.babeldocBin || 'babeldoc') : (process.env.DPR_SKIP_ENGINE_ENSURE === '1'
             ? await findBabeldoc(dataDir)
-            : await ensureBabeldoc(dataDir, dshHome(), () => findBabeldoc(dataDir), setPhase);
+            : await ensureBabeldoc(dataDir, dshHome(), () => findBabeldoc(dataDir), setPhase));
         if (!bin)
             throw new Error('找不到 babeldoc 可执行文件');
         signal?.throwIfAborted();
-        await launch(ref, dataDir, endpoint, bin, signal);
+        await launch(ref, dataDir, endpoint, bin, signal, options);
     }
     catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        console.error('[dsh-paper-reader] babeldoc 自动安装失败:', msg);
+        console.error('[@fxz729/dsh-paper-workbench] babeldoc 自动安装失败:', msg);
         busy.set(ref.pdfPath, { error: `翻译引擎安装失败：${msg}` });
     }
 }
@@ -201,16 +218,17 @@ async function runPipeline(ref, dataDir, endpoint, signal) {
  * 先预检再删——端点不齐时不动旧译文，免得删完才发现跑不起来。
  * babeldoc 的段落缓存 key 含模型名，换模型自然失效，无需 --ignore-cache。
  */
-export async function restartTranslation(ref, dataDir, endpoint) {
+export async function restartTranslation(ref, dataDir, endpoint, options = {}) {
+    endpoint = await resolveEndpoint(endpoint, options);
     if (zhStatus(ref).busy)
         return { started: false, reason: 'busy' };
-    const pre = precheck(endpoint);
+    const pre = precheck(endpoint, options.router);
     if (pre)
         return pre;
     await rm(zhPdfPath(ref), { force: true });
     await rm(dualPdfPath(ref), { force: true });
     const firstRun = !(await findBabeldoc(dataDir));
-    void runPipeline(ref, dataDir, endpoint);
+    void runPipeline(ref, dataDir, endpoint, undefined, options);
     return { started: true, firstRun };
 }
 /** 驱动脚本：包装 babeldoc（加结构化进度事件 + 解除单次请求的输出长度限制）。 */
@@ -289,7 +307,11 @@ function resolveDriverPython(bin) {
     return candidates.find((c) => existsSync(c)) ?? null;
 }
 /** 真正拉起 babeldoc 子进程（bin 已就绪、产物不存在/已删）。 */
-async function launch(ref, dataDir, endpoint, bin, signal) {
+async function launch(ref, dataDir, endpoint, bin, signal, options = {}) {
+    if (options.router && (options.launcher || options.requestAdapter)) {
+        const adapter = options.launcher || options.requestAdapter;
+        return adapter(ref, dataDir, { router: options.router, model: endpoint.model, signal, bin, log: options.log });
+    }
     // Isolate same-named papers in different libraries and abandoned outputs from older runs.
     const ep = endpoint;
     const paperKey = createHash('sha256').update(ref.pdfPath).digest('hex').slice(0, 16);
@@ -308,7 +330,8 @@ async function launch(ref, dataDir, endpoint, bin, signal) {
     // 0.6.x 都有，没有的话 babeldoc 会立刻报 unrecognized arguments，比默默用错的临时目录好排查。
     const assumeModern = supported.size === 0;
     const hasFlag = (flag) => assumeModern || supported.has(flag);
-    const noThink = /bigmodel|kimi|moonshot|deepseek/i.test(ep.baseUrl) && hasFlag('openai-thinking')
+    const deepSeekV4 = /^deepseek-v4(?:[.-]|$)/i.test(ep.model);
+    const noThink = (/bigmodel|kimi|moonshot|deepseek/i.test(ep.baseUrl) || deepSeekV4) && hasFlag('openai-thinking')
         ? ['--openai-thinking', 'disabled']
         : [];
     // 工作目录必须自己指定：babeldoc 默认在 cwd 下建 my_temp 并反复重建 PDF，
@@ -320,9 +343,9 @@ async function launch(ref, dataDir, endpoint, bin, signal) {
         '--files', ref.sourceSnapshot || ref.pdfPath,
         '--lang-in', 'en', '--lang-out', 'zh-CN',
         '--openai', '--openai-model', ep.model,
-        '--openai-base-url', ep.baseUrl, '--openai-api-key', ep.apiKey,
+        '--openai-base-url', ep.baseUrl,
         ...noThink,
-        '--qps', '48', '--pool-max-workers', '128', '--no-watermark', '--output', tmpDir,
+        '--qps', String(translationConcurrency(ep)), '--pool-max-workers', String(translationConcurrency(ep)), '--no-watermark', '--output', tmpDir,
         ...(workParent ? ['--working-dir', workParent] : []),
         // 图/图片区域内的文字保持原文（架构图术语不翻）——目前仅 fork(PR#616)支持
         ...opt('skip-figure-text'),
@@ -330,17 +353,20 @@ async function launch(ref, dataDir, endpoint, bin, signal) {
         // 换来的术语一致性提升有限
         ...opt('no-auto-extract-glossary'),
     ];
-    // 优先用驱动脚本（能报进度、能解长度限制）；python 找不到或脚本缺失就退回直接跑 babeldoc
+    // babeldoc 0.6.x 的 argparse 只认 --openai-api-key，不读 OPENAI_API_KEY，缺参数直接 code=2；
+    // 但密钥绝不能进命令行（进程列表可见、会被日志留存）。唯一通路是驱动脚本：它从子进程
+    // 环境变量取 key，只在内存里补给 argparse。没有驱动就跑不成——宁可报错也不把密钥写进 argv。
     const python = resolveDriverPython(bin);
     const useDriver = Boolean(python) && existsSync(DRIVER_PATH);
-    const cmd = useDriver && python ? python : bin;
-    if (signal && (!useDriver || !existsSync(OWNER_PATH))) throw new Error('受管翻译进程驱动不可用');
-    const args = useDriver ? [OWNER_PATH, DRIVER_PATH, ...babelArgs] : babelArgs;
+    if (!useDriver || !existsSync(OWNER_PATH)) throw new Error('受管翻译进程驱动不可用：无法在不暴露密钥的前提下启动翻译');
+    const cmd = python;
+    const args = [OWNER_PATH, DRIVER_PATH, ...babelArgs];
     signal?.throwIfAborted();
     await new Promise((resolveDone) => {
         const stages = [];
         let tail = '';
         let upstreamUnavailable = false;
+        let driverFailure;
         let settled = false;
         // 子进程输出写文件而不是管道：①DSH 沙箱里 node 拿不到子进程管道（spawn EPERM）
         // ②翻译跑十几分钟，留一份完整日志比留 400 字符的尾巴好排查
@@ -356,7 +382,7 @@ async function launch(ref, dataDir, endpoint, bin, signal) {
         const child = spawnError
             ? null
             : spawn(cmd, args, {
-                env: { ...process.env, DPR_PARENT_PID: String(process.pid), HF_ENDPOINT: 'https://hf-mirror.com', PYTHONIOENCODING: 'utf-8' },
+                env: { ...process.env, OPENAI_API_KEY: ep.apiKey, DPR_PARENT_PID: String(process.pid), HF_ENDPOINT: 'https://hf-mirror.com', PYTHONIOENCODING: 'utf-8' },
                 windowsHide: true,
                 stdio: ['ignore', logFd, logFd],
             });
@@ -387,6 +413,14 @@ async function launch(ref, dataDir, endpoint, bin, signal) {
                 event = JSON.parse(raw.slice('@@DPR@@ '.length));
             }
             catch {
+                return;
+            }
+            if (event.kind === 'ocr') {
+                busy.set(ref.pdfPath, { phase: '正在识别图片 PDF 的文字（本地 OCR）…' });
+                return;
+            }
+            if (event.kind === 'exit' && ['ocr-required', 'ocr-no-text', 'ocr-failed', 'translation-incomplete'].includes(event.failureCode)) {
+                driverFailure = event.failureCode;
                 return;
             }
             if (event.kind === 'http_summary') {
@@ -455,6 +489,10 @@ async function launch(ref, dataDir, endpoint, bin, signal) {
                 pending = pending.slice(-4096);
         };
         const pumpTimer = setInterval(pump, 250);
+        const cleanupTmp = async () => {
+            try { await rm(tmpDir, { recursive: true, force: true }); }
+            catch { console.warn('[@fxz729/dsh-paper-workbench] translation temporary cleanup failed'); }
+        };
         const end = (code, error) => {
             if (settled)
                 return;
@@ -479,15 +517,17 @@ async function launch(ref, dataDir, endpoint, bin, signal) {
             void (async () => {
                 if (signal?.aborted) {
                     busy.delete(ref.pdfPath);
+                    await cleanupTmp();
                     resolveDone();
                     return;
                 }
                 if (error || code !== 0) {
-                    const detail = (tail.trim() || error?.message || '').slice(-MAX_TAIL_CHARS);
-                    console.error('[dsh-paper-reader] babeldoc failed:', detail);
+                    const detail = redactSecret((tail.trim() || error?.message || '').slice(-MAX_TAIL_CHARS), ep.apiKey);
+                    console.error('[@fxz729/dsh-paper-workbench] babeldoc failed:', detail);
                     busy.set(ref.pdfPath, upstreamUnavailable
                         ? { error: '翻译服务大量返回 5xx，请稍后检查上游服务', code: 'upstream-unavailable' }
-                        : { error: `babeldoc 执行失败: ${detail || `退出码 ${code}`}` });
+                        : { error: `babeldoc 执行失败: ${detail || `退出码 ${code}`}`, ...(driverFailure ? { code: driverFailure } : {}) });
+                    await cleanupTmp();
                     resolveDone();
                     return;
                 }
@@ -504,15 +544,17 @@ async function launch(ref, dataDir, endpoint, bin, signal) {
                     if (!existsSync(zhPdfPath(ref)) && !existsSync(dualPdfPath(ref))) {
                         const why = tail.trim().split('\n').pop() ?? '';
                         busy.set(ref.pdfPath, { error: `babeldoc 未产出译文 PDF${why ? `：${why}` : ''}` });
+                        await cleanupTmp();
                         resolveDone();
                         return;
                     }
                     busy.delete(ref.pdfPath);
-                    console.log(`[dsh-paper-reader] babeldoc done: ${ref.name}`);
+                    console.log(`[@fxz729/dsh-paper-workbench] babeldoc done: ${ref.name}`);
                 }
                 catch (e) {
                     busy.set(ref.pdfPath, { error: `移动译文产物失败: ${e instanceof Error ? e.message : String(e)}` });
                 }
+                await cleanupTmp();
                 resolveDone();
             })();
         };

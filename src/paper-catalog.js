@@ -4,7 +4,7 @@ import { open, lstat, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { CatalogError, canonicalRoot, claimKey, validateClaimKey, collectionClaimKey, validateCollectionClaimKey, foldName, validateSegment, validateLegacySegment, validateLegacySegments, resolveCollectionPath, resolvePdfPath } from './collection-paths.js';
+import { CatalogError, canonicalRoot, claimKey, validateClaimKey, collectionClaimKey, validateCollectionClaimKey, foldName, validatePaperStem, validateSegment, validateLegacySegment, validateLegacySegments, resolveCollectionPath, resolvePdfPath } from './collection-paths.js';
 export { CatalogError, claimKey, collectionClaimKey } from './collection-paths.js';
 
 export const CATALOG_FILENAME = '.dpr-paper-catalog.json';
@@ -48,7 +48,7 @@ function jsonSafe(value) {
 }
 function validateState(state) {
     jsonSafe(state);
-    fields(state, ['format', 'version', 'revision', 'ingestSeq', 'collections', 'papers', 'claims', 'collectionClaims', 'sessionBindings', 'operations']);
+    fields(state, ['format', 'version', 'revision', 'ingestSeq', 'collections', 'papers', 'claims', 'collectionClaims', 'sessionBindings', 'operations', 'order']);
     if (state.format !== 'dpr-paper-catalog' || state.version !== 1 || !positive(state.revision) || !nonnegative(state.ingestSeq)) fail();
     for (const field of ['collections', 'papers', 'claims', 'sessionBindings', 'operations']) if (!plain(state[field])) fail();
     const paths = new Set();
@@ -101,9 +101,34 @@ function validateState(state) {
     for (const [sid, id] of Object.entries(state.sessionBindings)) {
         if (!sid || sid.length > MAX_SESSION_ID_CHARS || /[\x00-\x1f\x7f]/.test(sid) || !uuid(id) || !state.papers[id]) fail();
     }
+    normalizeOrder(state);
     if (Object.keys(state.operations).some((id) => !id || id.length > 128 || /[\x00-\x1f\x7f]/.test(id))) fail();
     if (Buffer.byteLength(JSON.stringify(state)) > MAX_CATALOG_BYTES) fail();
     return state;
+}
+function normalizeOrder(state) {
+    if (state.order === undefined) {
+        state.order = { root: [], collections: {}, papers: {} };
+        for (const c of Object.values(state.collections)) {
+            const key = c.parentId ?? 'root';
+            (state.order.collections[key] ??= []).push(c.collectionId);
+            if (c.parentId === null) state.order.root.push(c.collectionId);
+        }
+        for (const p of Object.values(state.papers)) (state.order.papers[p.collectionId] ??= []).push(p.paperId);
+    }
+    if (!plain(state.order) || !Array.isArray(state.order.root) || !plain(state.order.collections) || !plain(state.order.papers)) fail();
+    // legacy order entries are normalized below
+    const activeCollections = Object.values(state.collections).filter(collectionActive);
+    const activeIds = new Set(activeCollections.map(c => c.collectionId));
+    const clean = (ids, allowed) => [...new Set((Array.isArray(ids) ? ids : []).filter(id => allowed.has(id)))];
+    const children = new Map();
+    for (const c of activeCollections) { const key = c.parentId ?? 'root'; if (!children.has(key)) children.set(key, new Set()); children.get(key).add(c.collectionId); }
+    state.order.root = clean(state.order.root, children.get('root') ?? new Set());
+    for (const id of children.get('root') ?? []) if (!state.order.root.includes(id)) state.order.root.push(id);
+    for (const c of activeCollections) { const key = c.collectionId, allowed = children.get(key) ?? new Set(); state.order.collections[key] = clean(state.order.collections[key], allowed); for (const id of allowed) if (!state.order.collections[key].includes(id)) state.order.collections[key].push(id); }
+    for (const key of Object.keys(state.order.collections)) if (key !== 'root' && !activeIds.has(key)) delete state.order.collections[key];
+    for (const c of activeCollections) { const allowed = new Set(Object.values(state.papers).filter(p => p.status === 'active' && p.collectionId === c.collectionId).map(p => p.paperId)); state.order.papers[c.collectionId] = clean(state.order.papers[c.collectionId], allowed); for (const id of allowed) if (!state.order.papers[c.collectionId].includes(id)) state.order.papers[c.collectionId].push(id); }
+    for (const key of Object.keys(state.order.papers)) if (!activeIds.has(key)) delete state.order.papers[key];
 }
 function addCollectionClaims(state) {
     state.collectionClaims ??= {};
@@ -136,7 +161,7 @@ function validateTransition(before, draft) {
     for (const [id, next] of Object.entries(draft.papers)) {
         const old = before.papers[id];
         if (!old && next.status !== 'active') fail();
-        if (!old || next.name !== old.name || next.collectionId !== old.collectionId) validateSegment(next.name);
+        if (!old || next.name !== old.name || next.collectionId !== old.collectionId) validatePaperStem(next.name);
     }
     for (const [id, old] of Object.entries(before.papers)) {
         const next = draft.papers[id];
@@ -314,14 +339,18 @@ export function createCatalog(dataDir) {
             try { return await initializing; } finally { initializing = undefined; }
         },
         snapshot() { return wire(current()); },
-        listCollections() { return Object.values(wire(current()).collections).filter(collectionActive); },
+        listCollections() {
+            const snap = wire(current()), ids = []; const visit = (parent) => { const children = parent === null ? snap.order.root : (snap.order.collections[parent] ?? []); for (const id of children) { ids.push(id); visit(id); } }; visit(null);
+            return ids.map(id => snap.collections[id]).filter(Boolean).filter(collectionActive);
+        },
         listPapers({ collectionId, recursive = false } = {}) {
             const state = current().state;
             if (collectionId !== undefined && !uuid(collectionId)) fail();
             if (collectionId !== undefined && !state.collections[collectionId]) throw new CatalogError('not-found');
             if (collectionId !== undefined && !collectionActive(state.collections[collectionId])) throw new CatalogError('gone');
             const collection = collectionId ? state.collections[collectionId] : null;
-            return structuredClone(Object.values(state.papers).filter((p) => p.status === 'active' && (!collection || p.collectionId === collectionId || (recursive && collection.segments.every((s, i) => s === p.segments[i])))));
+            const collectionIds = []; const visit = (id) => { collectionIds.push(id); for (const child of state.order.collections[id] ?? []) visit(child); }; if (collection) { if (recursive) visit(collectionId); else collectionIds.push(collectionId); } else { const walk = (id) => { collectionIds.push(id); for (const child of state.order.collections[id] ?? []) walk(child); }; for (const id of state.order.root) walk(id); } const ids = collectionIds.flatMap(id => state.order.papers[id] ?? []);
+            return structuredClone([...new Set(ids)].map(id => state.papers[id]).filter((p) => p?.status === 'active' && (!collection || p.collectionId === collectionId || (recursive && collection.segments.every((s, i) => s === p.segments[i])))));
         },
         resolveCollection(locator = {}) {
             if (!plain(locator)) fail();
@@ -374,6 +403,29 @@ export function createCatalog(dataDir) {
                 return wire(await publish(root, file, committed, before.token, checkRoot));
             });
         },
+        async reorderCollections({ parentId = null, orderedIds, expectedRevision, operationId } = {}) {
+            if (parentId !== null && !uuid(parentId)) fail();
+            return reorder({ expectedRevision, operationId, fingerprint: JSON.stringify({ kind: 'collections', parentId, orderedIds }), mutate: (draft) => {
+                const key = parentId ?? 'root';
+                const allowed = Object.values(draft.collections).filter(c => collectionActive(c) && (c.parentId ?? null) === parentId).map(c => c.collectionId);
+                if (!Array.isArray(orderedIds) || orderedIds.length !== allowed.length || new Set(orderedIds).size !== orderedIds.length || orderedIds.some(id => !allowed.includes(id))) fail();
+                draft.order.collections[key] = [...orderedIds];
+                if (parentId === null) draft.order.root = [...orderedIds];
+            }});
+        },
+        async reorderPapers({ collectionId, orderedIds, expectedRevision, operationId } = {}) {
+            if (!uuid(collectionId)) fail();
+            return reorder({ expectedRevision, operationId, fingerprint: JSON.stringify({ kind: 'papers', collectionId, orderedIds }), mutate: (draft) => {
+                const allowed = Object.values(draft.papers).filter(p => p.status === 'active' && p.collectionId === collectionId).map(p => p.paperId);
+                if (!Array.isArray(orderedIds) || orderedIds.length !== allowed.length || new Set(orderedIds).size !== orderedIds.length || orderedIds.some(id => !allowed.includes(id))) fail();
+                draft.order.papers[collectionId] = [...orderedIds];
+            }});
+        },
     };
-    instances.set(key, service); return service;
+    async function reorder({ expectedRevision, operationId, fingerprint, mutate }) {
+        if (typeof operationId !== 'string' || !operationId || operationId.length > 128) fail();
+        const before = current(), prior = before.state.operations[operationId];
+        if (prior !== undefined) { if (!plain(prior) || prior.fingerprint !== fingerprint) throw new CatalogError('conflict'); return wire(before); }
+        return service.transact(expectedRevision, (draft) => { mutate(draft); draft.operations[operationId] = { fingerprint, generation: before.state.generation ?? before.state.revision, revision: before.state.revision }; });
+    }    instances.set(key, service); return service;
 }

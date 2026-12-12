@@ -32,6 +32,13 @@ export function validateSegment(value) {
     if (value.length > 120 || value.startsWith('.') || value.includes('..')) throw new CatalogError('invalid');
     return value;
 }
+export function validatePaperStem(value) {
+    validateLegacySegment(value);
+    // Leave room within the 255-unit leaf limit for variant, ink and atomic-write suffixes.
+    const units = process.platform === 'win32' ? value.length : Buffer.byteLength(value);
+    if (units > 200 || value.startsWith('.') || value.includes('..') || /-(?:en|zh|dual)$/i.test(value)) throw new CatalogError('invalid');
+    return value;
+}
 function segmentList(segments, allowEmpty, validator) {
     if (!Array.isArray(segments) || (!allowEmpty && !segments.length) || segments.length > MAX_COLLECTION_DEPTH) throw new CatalogError('invalid');
     for (const segment of segments) validator(segment);
@@ -125,7 +132,7 @@ export function resolveCollectionPath(dataDir, segments, { allowMissingLeaf = fa
     } catch (e) { if (e instanceof CatalogError) throw e; throw new CatalogError(e.code === 'ENOENT' ? 'not-found' : 'io'); }
 }
 export function resolvePdfPath(dataDir, segments, name, { allowMissingLeaf = false } = {}) {
-    (allowMissingLeaf ? validateSegment : validateLegacySegment)(name);
+    (allowMissingLeaf ? validatePaperStem : validateLegacySegment)(name);
     validateLegacySegment(name + '.pdf'); // The complete physical leaf also fits 255 UTF-16 units.
     if (/-(?:en|zh|dual)$/i.test(name)) throw new CatalogError('invalid');
     try {

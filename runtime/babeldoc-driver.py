@@ -416,12 +416,20 @@ def install_translation() -> dict:
         return call(self, text, budget, llm_mode, rate_limit_params)
 
     def split_translate(self, text, llm_mode, rate_limit_params, depth=0):
-        """拆 JSON 数据而非提示词，逐项合并；不能安全恢复时明确报错。"""
+        """拆数据而不拆坏提示词；不能安全恢复时明确报错。"""
         if depth >= 6:
             raise IncompleteTranslationError("translation recovery depth exceeded")
         structured = structured_input(text) if llm_mode else None
+        plain_prefix = None
         if llm_mode and structured is None:
-            raise IncompleteTranslationError("unknown structured prompt cannot be split safely")
+            # 普通段落走 il_translator 的纯文本提示词，不是 JSON 契约；
+            # 截断恢复时只拆正文，每一段都保留完整提示词。
+            marker = "Now translate the following text:"
+            if marker not in text:
+                raise IncompleteTranslationError("unknown structured prompt cannot be split safely")
+            head, remainder = text.rsplit(marker, 1)
+            plain_prefix = head + marker + "\n\n"
+            text = remainder.lstrip("\n")
         stats["splits"] += 1
         if structured:
             prefix, items = structured
@@ -449,6 +457,8 @@ def install_translation() -> dict:
                 request = prefix + json.dumps([fragment], ensure_ascii=False)
                 result = run(self, request, True, rate_limit_params, depth + 1)
                 outputs.append(validate_llm_reply(request, result)[0]["output"])
+            elif plain_prefix:
+                outputs.append(run(self, plain_prefix + piece, True, rate_limit_params, depth + 1))
             else:
                 outputs.append(run(self, piece, False, rate_limit_params, depth + 1))
         output = joiner.join(outputs)
@@ -583,6 +593,67 @@ def audit_tracking(args):
     return empty
 
 
+def inject_api_key_argv() -> None:
+    """babeldoc 0.6.x 只认 --openai-api-key，不读 OPENAI_API_KEY。
+
+    从环境变量补进内存中的 sys.argv：操作系统记录的进程命令行仍是原始参数，
+    密钥不会出现在进程列表里，但 babeldoc 的参数校验能通过。
+    """
+    key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not key or "--openai-api-key" in sys.argv or "-k" in sys.argv:
+        return
+    if "--openai" in sys.argv:
+        sys.argv.extend(["--openai-api-key", key])
+
+
+class OcrInputError(Exception):
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def prepare_ocr_input(args, output_dir, tessdata=None):
+    """Make a temporary searchable copy for a PDF without any native text."""
+    from pathlib import Path
+
+    import pymupdf
+
+    if len(args.files or []) != 1 or args.ocr_workaround:
+        return None
+
+    source = Path(args.files[0])
+    with pymupdf.open(source) as original:
+        if not len(original) or any(page.get_text().strip() for page in original):
+            return None
+        if not any(page.get_image_info() for page in original):
+            return None
+
+        tessdata = tessdata or Path(__file__).with_name("tessdata")
+        if not (tessdata / "eng.traineddata").is_file():
+            raise OcrInputError("ocr-required")
+
+        emit({"kind": "ocr", "pages": len(original)})
+        destination = output_dir / source.name
+        characters = 0
+        try:
+            with pymupdf.open() as searchable:
+                for page in original:
+                    dpi = min(220, int(4096 * 72 / max(page.rect.width, page.rect.height)))
+                    image = page.get_pixmap(dpi=max(1, dpi), colorspace=pymupdf.csRGB)
+                    ocr = image.pdfocr_tobytes(language="eng", tessdata=str(tessdata))
+                    with pymupdf.open("pdf", ocr) as recognized:
+                        characters += len(recognized[0].get_text().strip())
+                        searchable.insert_pdf(recognized)
+                if not characters:
+                    raise OcrInputError("ocr-no-text")
+                searchable.save(destination)
+        except OcrInputError:
+            raise
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise OcrInputError("ocr-failed") from exc
+    return destination
+
+
 def main() -> int:
     normalize_no_proxy()
     _reconfigure_streams()
@@ -599,14 +670,28 @@ def main() -> int:
     import babeldoc.main as bmain
 
     try:
+        inject_api_key_argv()
         args = bmain.create_parser().parse_args()
         emit({"kind": "runtime_config", "qps": args.qps, "workers": args.pool_max_workers or args.qps})
-        asyncio.run(bmain.main())
-        empty = audit_tracking(args)
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        # Windows may keep the OCR input open until BabelDOC's process exits.
+        # The host also cleans its job output directory after the child exits.
+        with TemporaryDirectory(prefix="dpr-ocr-", dir=args.output, ignore_cleanup_errors=True) as scratch:
+            prepared = prepare_ocr_input(args, Path(scratch))
+            if prepared is not None:
+                sys.argv[sys.argv.index("--files") + 1] = str(prepared)
+                sys.argv.append("--ocr-workaround")
+            asyncio.run(bmain.main())
+            empty = audit_tracking(args)
         emit({"kind": "recovery_summary", **stats})
         if empty:
-            emit({"kind": "exit", "code": 1, "error": "translation incomplete: empty paragraph outputs remain", "emptyOutputs": empty})
+            emit({"kind": "exit", "code": 1, "error": "translation incomplete: empty paragraph outputs remain", "failureCode": "translation-incomplete", "emptyOutputs": empty})
             return 1
+    except OcrInputError as exc:
+        emit({"kind": "exit", "code": 1, "failureCode": exc.code})
+        return 1
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
         emit({"kind": "exit", "code": code})

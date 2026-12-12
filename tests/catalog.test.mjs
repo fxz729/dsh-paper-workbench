@@ -469,7 +469,7 @@ test('already persisted legacy state and historical claims stay readable through
 
 test('existing/source path helpers allow legacy parents and leaves; missing-leaf target stays strict', async t => {
     const { resolveCollectionPath, resolvePdfPath } = await pathsApi(); const { root } = await fixture(t);
-    const parent = 'p'.repeat(140), oldName = 'x'.repeat(140);
+    const parent = 'p'.repeat(140), oldName = 'x'.repeat(201);
     await mkdir(join(root, parent, 'foo..bar'), { recursive: true });
     for (const name of [oldName, 'foo..bar', '.hidden']) await writeFile(join(root, parent, name + '.pdf'), '%PDF legacy');
     assert.equal(resolveCollectionPath(root, [parent, 'foo..bar']), join(root, parent, 'foo..bar'));
@@ -499,7 +499,7 @@ test('short new child and imported paper under a legacy long parent remain stric
     });
     assert.equal(catalog.resolveCollection({ collectionId: id }).dirPath, join(root, parent, 'Short'));
     assert.equal(catalog.resolvePaper({ paperId }).pdfPath, join(root, parent, 'Short', 'New.pdf'));
-    for (const name of ['x'.repeat(140), 'foo..bar', '.hidden', '\ud800']) {
+    for (const name of ['x'.repeat(201), 'foo..bar', '.hidden', '\ud800']) {
         if (name.isWellFormed()) await writeFile(join(root, parent, 'Short', name + '.pdf'), '%PDF external source');
         await assert.rejects(catalog.transact(committed.revision, d => {
             const nextId = randomUUID(); d.ingestSeq++;

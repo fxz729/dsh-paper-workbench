@@ -5,11 +5,13 @@
 ## 环境
 
 - Node.js `>=24.9.0`。
-- DeepSeek Harness `0.2.2-rc.1`，用于实际宿主集成验证。
+- DeepSeek Harness Desktop `0.2.2-rc.5`，用于实际宿主集成验证。
 - npm 及锁文件指定的开发依赖。
 - 浏览器测试需要 Playwright 可启动的浏览器；按测试脚本要求准备后再运行。
 
 仓库构建与测试使用项目依赖，不依赖开发者私人文献库、固定盘符或生产凭据。尚待验收的宿主／浏览器条件应记录在[发布验证记录](<release/verification.md>)，不根据截图推断平台支持。
+
+用原版 Desktop 复核安装时，应使用安装目录中的 CLI 而非另装的全局命令，详见[本地安装](install.md)。测试可选 SDK 时，把环境变量 `DPR_INK_SDK_MODULE` 设为当前仓库下 `node_modules/tldraw/dist-esm/index.mjs` 的绝对路径。
 
 ## 目录职责
 
@@ -91,6 +93,8 @@ node --test tests/batch-identity.test.mjs tests/details-ui.test.mjs
 tldraw 许可校验属于生产代码。测试可使用隔离替身检查适配逻辑，许可与真实编辑器能力应另列证据，发布物不携带私人 key。
 
 ## 浏览器演示与截图
+
+1.2.0 将演示外壳的自动化截图输出到 `artifacts/ui-tests/`，避免覆盖真实 DSH 的示例截图。运行 `npm run test:ui` 可另外检查翻译与详情页。Zotero 回归用例注入本机接口替身，命令不会读写用户的 Zotero 文库。客户端原生菜单与窗口仍需独立的 Desktop 验收。
 
 `test:browser` 使用生产页面组件与真实本地业务 runtime，文献为项目生成的公开示例／虚构记录，DSH 外壳与模型交互使用替身。所有截图应标注该范围：
 

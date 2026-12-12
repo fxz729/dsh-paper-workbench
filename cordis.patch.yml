@@ -4,7 +4,7 @@
 # Enable only one paper-reader/workbench implementation in a profile.
 # Quoted scoped package names are required in YAML.
 - insert:
-    - id: dsh-paper-reader
+    - id: '@fxz729/dsh-paper-workbench'
       name: '@fxz729/dsh-paper-workbench'
 
     # dsh 0.2.x 的声明式 preset：随 bundle 安装并在 profile 启动时注册，

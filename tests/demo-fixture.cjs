@@ -7,10 +7,10 @@ const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('he
 exports.digest=digest;
 exports.inputs=()=>Object.fromEntries(['src/host.js','src/library-runtime.js','src/library-service.js','src/paper-catalog.js','lib/client.js','reader/index.html','reader/paper-details.html','reader/batch.html','reader/vendor/ink-overlay.js','reader/vendor/ink-overlay.css'].map(p=>[p,digest(path.join(root,p))]));
 async function clientBundle(){
- const esbuild=require('esbuild');let client=fs.readFileSync(path.join(root,'lib/client.js'),'utf8');
+ const esbuild=require('esbuild');let client=fs.readFileSync(path.join(root,'lib/client.js'),'utf8').replace(/\r\n/g,'\n');
  const needle="    return {\n      inject: ['slots', 'locale', 'layout', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs', 'workspaces'],";
  if(!client.includes(needle))throw Error('Production client demo seam changed');
- client=client.replace(needle,"    setT(k=>zh[k]||k);window.__demoComponents={LibraryTree};\n"+needle);
+ client=client.replace(needle,"    setT(k=>zh[k]||k);dprLibraryPrefetchRuntime=createDprLibraryPrefetchRuntime({api,buildModel:dprLibraryModel});window.__demoComponents={LibraryTree};\n"+needle);
  const bootstrap=`import React from 'react';import * as ReactDOM from 'react-dom';import {createRoot} from 'react-dom/client';
 window.__ModuleLoader__={load:({factory})=>factory(id=>{if(id==='react')return React;if(id==='react-dom')return ReactDOM;throw Error('Unexpected client dependency');})};
 ${client}

@@ -67,7 +67,9 @@ export function listBoundPaperSessions(catalog, rows, paperId) {
     for (const row of rows) {
         if (sessionBindings[row?.sessionId] !== paperId || unique.has(row.sessionId)) continue;
         const parsed = parsePaperSessionId(row.sessionId);
+        if(parsed?.paperId && parsed.paperId!==paperId)continue;
         unique.set(row.sessionId, { sessionId: row.sessionId, n: parsed?.n ?? 1,
+            ...(row.archived===true?{archived:true}:{}),
             running: row.running === true, blank: row.blank === true,
             ...(typeof row.updatedAt === 'string' || typeof row.updatedAt === 'number' ? { updatedAt: row.updatedAt } : {}) });
     }

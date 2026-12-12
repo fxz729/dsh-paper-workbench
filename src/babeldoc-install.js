@@ -254,7 +254,7 @@ async function installBabeldoc(uv, venvDir, onPhase) {
     const viaPipFallback = async (cause) => {
         onPhase('正在安装翻译引擎（3/3 备用通道：pip + 国内镜像）…');
         if (cause) {
-            console.warn('[dsh-paper-reader] uv 安装 babeldoc 失败，改用 pip 镜像通道:', cause instanceof Error ? cause.message : cause);
+            console.warn('[@fxz729/dsh-paper-workbench] uv 安装 babeldoc 失败，改用 pip 镜像通道:', cause instanceof Error ? cause.message : cause);
         }
         await pipInstallBabeldoc(py);
     };
@@ -291,7 +291,7 @@ export function ensureBabeldoc(dataDir, home, findExisting, onPhase) {
                     return existing;
                 }
                 catch (e) {
-                    console.warn('[dsh-paper-reader] babeldoc 自检未过（残缺安装），进入修复:', e instanceof Error ? e.message : e);
+                    console.warn('[@fxz729/dsh-paper-workbench] babeldoc 自检未过（残缺安装），进入修复:', e instanceof Error ? e.message : e);
                     onPhase('检测到翻译引擎组件缺失，正在修复…');
                 }
             }

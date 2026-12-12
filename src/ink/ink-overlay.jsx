@@ -18,6 +18,7 @@ const editorOptions={maxPages:1,maxShapesPerPage:10000};
 const components={Background:null,Grid:null,ContextMenu:null,OnTheCanvas:null,InFrontOfTheCanvas:null};
 const sessions=new Map(),mounted=new Map(),saveFailures=new WeakMap();
 let active=null,tool='read',color='blue',size='s',navigation=false,syncSuspended=false,space=false,saveTimer,captureTimer,refresh=()=>{},inkChannel=null;
+const notesPreference='dpr.reader.notes-expanded';
 function safeLocalGet(key){try{return localStorage.getItem(key);}catch{return null;}}
 function recoveryKey(ref){return 'dpr.ink.recovery.'+refKey(ref);}
 function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -80,8 +81,25 @@ function PageInk({row,licenseKey}){
  </div>;
 }
 function App(){
- const [,render]=useState(0),[rows,setRows]=useState([]),[licenseKey,setKey]=useState(()=>safeLocalGet(keyName)||''),[showLicense,setShowLicense]=useState(false),[licenseDraft,setDraft]=useState(''),[collapsed,setCollapsed]=useState(()=>document.documentElement.dataset.readerDock==='true' && safeLocalGet('dpr.reader.notes-expanded')!=='1');
- const toggleCollapsed=()=>{const next=!collapsed;setCollapsed(next);if(document.documentElement.dataset.readerDock==='true')try{localStorage.setItem('dpr.reader.notes-expanded',next?'0':'1');}catch{}};
+ const [,render]=useState(0),[rows,setRows]=useState([]),[licenseKey,setKey]=useState(()=>safeLocalGet(keyName)||''),[showLicense,setShowLicense]=useState(false),[licenseDraft,setDraft]=useState(''),[collapsed,setCollapsed]=useState(()=>safeLocalGet(notesPreference)!=='1');
+ // The last explicit choice is shared between the dock, focus view and companion window.
+ const toggleCollapsed=()=>{
+  setCollapsed(!collapsed);
+  try { localStorage.setItem(notesPreference,collapsed?'1':'0'); } catch { /* keep in-memory state */ }
+ };
+ useEffect(()=>{
+  const sync=event=>{if(event.key===notesPreference)setCollapsed(event.newValue!=='1');};
+  window.addEventListener('storage',sync);
+  return ()=>window.removeEventListener('storage',sync);
+ },[]);
+ // Never change the active ink tool on resize.
+ const [compact,setCompact]=useState(()=>window.matchMedia('(max-width: 800px)').matches);
+ useEffect(()=>{
+  const query=window.matchMedia('(max-width: 800px)');
+  const change=()=>setCompact(query.matches);
+  change();query.addEventListener('change',change);
+  return ()=>query.removeEventListener('change',change);
+ },[]);
  const licensePanel=useRef(null),morePanel=useRef(null);
  const enabled=!!licenseKey||__INK_DEV__;
  refresh=()=>render(n=>n+1);
@@ -149,6 +167,11 @@ function App(){
   if(tool==='read'&&!mounted.has(row.key)&&!Object.values(row.session.document.pages[row.geometry.page]?.snapshot?.store||{}).some(record=>record.typeName==='shape'))continue;
   const id=row.pane.id;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(row);
  }
+ const inkActions=<>
+   <div className="dpr-ink-history"><button title="撤销墨迹" aria-label="撤销墨迹" onClick={()=>{if(isInkLocked())return;active?.editor.undo();changed();}}>↶</button><button title="重做墨迹" aria-label="重做墨迹" onClick={()=>{if(isInkLocked())return;active?.editor.redo();changed();}}>↷</button></div>
+   <span className={'dpr-ink-status'+(failure||conflict?' is-error':'')} role="status" title="墨迹独立保存，不修改 PDF">{status}</span>
+   <button className="dpr-ink-save" title="保存墨迹" onClick={()=>void saveAll().catch(()=>{})}>保存</button>
+ </>;
  return <>
   <div className="dpr-ink-toolbar" role="toolbar" aria-label="墨迹与阅读工具">
    <div className="dpr-ink-heading"><span className="dpr-ink-brand"><span>纸间</span><small>INK</small></span><button type="button" className="dpr-ink-toggle" aria-expanded={!collapsed} aria-controls="dpr-ink-body" onClick={toggleCollapsed}>{collapsed?'展开笔记工具':'收起笔记工具'}</button></div>
@@ -160,12 +183,11 @@ function App(){
    </div></div>
   </div>
   {createPortal(<div className="dpr-ink-actions">
-   <div className="dpr-ink-history"><button title="撤销墨迹" aria-label="撤销墨迹" onClick={()=>{if(isInkLocked())return;active?.editor.undo();changed();}}>↶</button><button title="重做墨迹" aria-label="重做墨迹" onClick={()=>{if(isInkLocked())return;active?.editor.redo();changed();}}>↷</button></div>
-   <span className={'dpr-ink-status'+(failure||conflict?' is-error':'')} role="status" title="墨迹独立保存，不修改 PDF">{status}</span>
-   <button className="dpr-ink-save" onClick={()=>void saveAll().catch(()=>{})}>保存</button>
+   {!compact && inkActions}
    <details ref={morePanel} className="dpr-ink-more" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.currentTarget.open=false;e.currentTarget.querySelector('summary').focus();}}}>
-    <summary aria-label="墨迹选项">墨迹选项</summary>
+    <summary aria-label="墨迹选项" title={'墨迹选项 · '+status} data-state={failure||conflict?'error':pending?'saving':'idle'}><span>墨迹选项</span></summary>
     <div>
+     {compact && <div className="dpr-ink-compact">{inkActions}</div>}
      <button title="导出墨迹草稿（不含 PDF）" onClick={e=>{e.currentTarget.closest('details').open=false;collect();download('论文墨迹草稿.json',{format:'dpr-ink-backup',version:1,documents:[...sessions.values()].map(s=>s.recovery()),archivedDrafts:Object.keys(localStorage).filter(k=>k.startsWith('dpr.ink.archive.')).map(k=>{try{return JSON.parse(localStorage.getItem(k));}catch{return {format:'dpr-ink-raw-backup',raw:localStorage.getItem(k)};}}).filter(Boolean)});}}>导出墨迹</button>
      <button title="配置 tldraw 许可" aria-label="墨迹许可" onClick={e=>{e.currentTarget.closest('details').open=false;setShowLicense(!showLicense);}}>许可设置</button>
     </div>

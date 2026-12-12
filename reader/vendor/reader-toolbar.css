@@ -1,0 +1,125 @@
+/* Compact reading and annotation controls. Colors follow the workbench theme. */
+html body:has(#dpr-annotation-strip[data-unified]) #bar #dock-reader-more{margin-left:auto}
+#dpr-annotation-strip[data-unified]{
+  --tool-height:28px;position:relative;flex:none;display:grid;align-items:center;
+  grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:7px;row-gap:0;padding:3px 10px!important;
+  font:500 clamp(12px,calc(var(--reader-font,14px) - 1px),14px)/1.4 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  background:var(--panel);border-bottom:1px solid var(--border);box-shadow:none;
+}
+#dpr-annotation-strip[data-unified] [hidden],#annotation-panel [hidden]{display:none!important}
+#dpr-annotation-strip[data-unified] .dpr-tool-group{display:flex;align-items:center;gap:2px;min-width:0}
+#dpr-reader-modes{grid-column:2;grid-row:1}
+#dpr-annotation-strip[data-unified] :is(#dpr-reader-modes,#dpr-pdf-shapes,#dpr-pdf-style){padding-left:7px;border-left:1px solid var(--border)}
+#dpr-annotation-strip[data-unified] #dpr-pdf-actions{grid-column:4;grid-row:1;justify-self:end;margin:0}
+#dpr-annotation-strip[data-unified] #dpr-pdf-toolbar{
+  grid-column:3;grid-row:1;align-items:center;justify-self:center;
+  gap:4px 7px;border-left:1px solid var(--border);padding-left:7px;
+}
+#dpr-annotation-strip[data-unified] :is(.dpr-tool,.dpr-ink-toggle){
+  display:inline-flex;justify-content:center;align-items:center;gap:5px;height:var(--tool-height);min-height:var(--tool-height);
+  padding:0 7px;font:inherit;white-space:nowrap;border:none;border-radius:6px;
+  color:var(--text-2);background:transparent;cursor:pointer;
+}
+#dpr-annotation-strip[data-unified] button:hover:not(:disabled){color:var(--text);background:var(--bg)}
+#dpr-annotation-strip[data-unified] :is(.dpr-tool[aria-pressed=true],#annotation-open[aria-expanded=true]){
+  background:var(--accent-soft);color:var(--accent);font-weight:600;
+}
+#dpr-annotation-strip[data-unified] :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#dpr-annotation-strip[data-unified] button:disabled{cursor:default;opacity:.4}
+#dpr-annotation-strip[data-unified] .dpr-tool svg{width:17px;height:17px;flex:none}
+#dpr-annotation-strip[data-unified] .dpr-ink-toggle{grid-column:1;grid-row:1;font-size:0;gap:6px;padding:0 5px}
+#dpr-annotation-strip[data-unified] .dpr-ink-toggle::before{
+  content:'';display:block;width:6px;height:6px;margin:0 2px 2px;
+  border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);
+}
+#dpr-annotation-strip[data-unified] .dpr-ink-toggle[aria-expanded=false]::before{transform:rotate(-45deg);margin-bottom:0}
+#dpr-annotation-strip[data-unified] .dpr-ink-toggle::after{content:'笔记工具';font-size:clamp(12px,calc(var(--reader-font) - 1px),14px)}
+#dpr-annotation-strip[data-unified] :is(#annotation-undo,#annotation-redo) span{display:none}
+#dpr-annotation-strip[data-unified] .dpr-tool-status{font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+#dpr-annotation-strip[data-unified] .dpr-tool-status:not(:empty){margin-right:6px}
+#dpr-annotation-strip[data-unified] .dpr-tool-status.attention{color:light-dark(#965227,#f2b688)}
+#dpr-annotation-strip[data-unified] .dpr-pdf-swatch{
+  display:inline-grid;place-items:center;width:23px;height:23px;border:0;background:none;border-radius:50%;padding:0;cursor:pointer;
+}
+#dpr-annotation-strip[data-unified] .dpr-pdf-swatch::after{content:'';width:14px;height:14px;background:var(--swatch);border-radius:50%;box-shadow:inset 0 0 0 1px #13213812}
+#dpr-annotation-strip[data-unified] .dpr-pdf-swatch[aria-pressed=true]{outline:1.5px solid var(--swatch);outline-offset:-1.5px}
+#dpr-annotation-strip[data-unified] #annotation-color{border:0;width:25px;height:26px;cursor:pointer;background:transparent}
+#dpr-annotation-strip[data-unified] #annotation-color::-webkit-color-swatch{border-radius:4px;border:1px solid var(--border)}
+#dpr-annotation-strip[data-unified] .dpr-width{display:inline-flex;align-items:center;gap:5px;color:var(--text-2);white-space:nowrap;margin-left:5px}
+#dpr-annotation-strip[data-unified] #annotation-width{width:50px;padding:2px 5px;line-height:20px;border:1px solid var(--border);color:var(--text);background:var(--panel);border-radius:6px;font:inherit;height:26px}
+#dpr-annotation-strip[data-unified] #dpr-pdf-palette{display:none}
+#annotation-panel[aria-label]{font-size:13px;max-height:calc(100vh - 125px);border-radius:12px;box-shadow:0 8px 36px #182e3b26}
+#annotation-panel[aria-label] #annotation-status{line-height:1.65}
+#annotation-panel[aria-label] #annotation-close{margin-left:auto}
+#annotation-panel[aria-label] textarea{padding:8px;resize:vertical;line-height:1.6;min-height:78px}
+#annotation-panel[aria-label] :is(button,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#annotation-panel[aria-label] .actions button{border:1px solid var(--border);padding:4px 8px}
+#annotation-panel[aria-label] #annotation-save{background:var(--accent-soft);color:var(--accent)}
+html[data-reader-pointer=shape] :is(#pdf-pane,#pdf-pane-zh):not(.dpr-grab) :is(.page,.textLayer,.textLayer span){cursor:crosshair!important}
+html[data-reader-pointer=mark] :is(#pdf-pane,#pdf-pane-zh):not(.dpr-grab) :is(.page,.textLayer,.textLayer span){cursor:pointer!important}
+#annotation-panel #annotation-filter{border:1px solid var(--border);margin:9px 0 1px;padding:6px 8px;width:100%;color:var(--text);background:var(--panel);border-radius:6px;font:inherit}
+#annotation-panel :is(input,textarea):focus{outline:2px solid var(--accent);outline-offset:1px}
+#annotation-panel #annotation-list{scrollbar-width:thin;overscroll-behavior:contain}
+#annotation-panel #annotation-list button{font:inherit;line-height:1.5}
+#annotation-panel #annotation-list button:hover{background:var(--accent-soft)}
+#annotation-panel #annotation-delete:not(:disabled):hover{color:light-dark(#9f4327,#f9ae94)}
+@media(max-width:1535px){
+  #dpr-pdf-toolbar .dpr-tool-caption{display:none}
+}
+@media(min-width:921px) and (max-width:1180px){
+  #dpr-annotation-strip[data-unified][data-expanded=true] .dpr-tool-status{display:none}
+}
+@media(max-width:1100px){
+  #dpr-annotation-strip[data-unified] .dpr-tool{padding:0 5px}
+}
+@media(max-width:1099px) and (min-width:921px){
+  #dpr-reader-modes .dpr-tool-caption,#annotation-open .dpr-tool-caption{display:none}
+}
+@media(max-width:920px){
+  #dpr-annotation-strip[data-unified] #dpr-pdf-toolbar{
+    grid-column:1/-1;grid-row:2;justify-self:stretch;flex-wrap:wrap;
+    padding:4px 0 1px;margin:3px 0 0;border:0;border-top:1px solid var(--border);
+  }
+  #dpr-annotation-strip[data-unified] #dpr-pdf-style{margin-left:auto}
+}
+@media(max-width:800px){
+  #dpr-annotation-strip[data-unified]{--tool-height:26px;padding:3px 6px!important;column-gap:5px}
+  #dpr-annotation-strip[data-unified] :is(#dpr-reader-modes,#dpr-pdf-shapes,#dpr-pdf-style){padding-left:5px}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-style .dpr-width{font-size:0;margin-left:0;gap:0}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-style #annotation-width{font-size:12px}
+}
+@media(max-width:639px){
+  #dpr-annotation-strip[data-unified] .dpr-tool{padding:0 4px}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-style .dpr-pdf-swatch{width:20px;height:20px}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-style .dpr-pdf-swatch::after{width:13px;height:13px}
+}
+@media(max-width:540px){
+  #dpr-annotation-strip[data-unified] #dpr-pdf-palette{display:inline-flex;font-size:12px!important;padding:0 5px!important;gap:4px;background:var(--bg);margin-left:auto}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-palette::before{content:'';width:14px;height:14px;border-radius:50%;background:var(--swatch)}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-style{
+    position:absolute;right:6px;top:calc(100% + 3px);z-index:86;
+    display:none;border-radius:10px;background:var(--panel);border:1px solid var(--border);
+    padding:9px;box-shadow:0 9px 32px #1d2d3b20;gap:5px
+  }
+  #dpr-annotation-strip[data-unified] #dpr-pdf-style.is-open{display:flex}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-style .dpr-width{font-size:12px;gap:4px;margin-left:3px}
+}
+@media(max-width:520px){
+  #dpr-annotation-strip[data-unified] #dpr-pdf-actions .dpr-tool-status{display:none}
+}
+@media(max-width:410px){
+  html body #bar:has(#dock-reader-more) :is(.dock-reader-navigation,#pager,.dock-reader-zoom){gap:1px}
+  #bar .dock-reader-navigation #page-input{width:30px}
+  #bar .dock-reader-navigation #zoom-label{min-width:28px}
+  #dpr-reader-modes .dpr-tool-caption{display:none}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-toolbar{gap:3px}
+  #dpr-annotation-strip[data-unified] .dpr-tool{padding:0 3px}
+  #dpr-annotation-strip[data-unified] .dpr-tool svg{width:16px;height:16px}
+  #dpr-annotation-strip[data-unified] .dpr-tool-group{gap:1px}
+}
+@media(max-width:339px){
+  #dpr-annotation-strip[data-unified]{padding-inline:3px!important;column-gap:3px}
+  #dpr-annotation-strip[data-unified] .dpr-ink-toggle::after{content:'笔记';font-size:12px}
+  #dpr-annotation-strip[data-unified] #dpr-pdf-toolbar .dpr-tool{padding-inline:2px}
+  #dpr-annotation-strip[data-unified] #annotation-open .dpr-tool-caption{display:none}
+}

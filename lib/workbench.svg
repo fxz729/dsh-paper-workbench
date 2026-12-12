@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" fill="none" role="img" aria-label="Paper Workbench">
+  <defs>
+    <linearGradient id="ink" x1="24" y1="0" x2="160" y2="192" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#385865"/><stop offset="1" stop-color="#203644"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="186" height="186" rx="45" fill="url(#ink)"/>
+  <path d="M26 63c23 1 46 7 65 20v71c-16-11-39-18-65-19z" fill="#97B5BB"/>
+  <path d="M166 63c-23 1-46 7-65 20v71c16-11 39-18 65-19z" fill="#97B5BB"/>
+  <path d="M35 43c22 0 43 8 57 20v78c-16-13-35-19-57-20z" fill="#FFF9E9"/>
+  <path d="M157 43c-22 0-43 8-57 20v78c16-13 35-19 57-20z" fill="#FFF9E9"/>
+  <path d="M117 43q10-5 24-7v52l-12-6-12 13z" fill="#DC835C"/>
+  <path d="M49 69q15 2 28 10M49 85q15 2 28 10M49 101q8 1 16 5" stroke="#52747C" stroke-width="5" stroke-linecap="round"/>
+</svg>

@@ -5,7 +5,8 @@ import {readFile, lstat, realpath} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {homedir} from 'node:os';
 import {join, resolve, extname} from 'node:path';
-import {spawn} from 'node:child_process';
+import {spawn,execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 
 export class ZoteroError extends Error {}
 export function ensure(ok,message){if(!ok)throw new ZoteroError(message);}
@@ -42,13 +43,20 @@ export async function detected(){
   return info;
 }
 const offline='未连接到 Zotero。请启动桌面版，在「设置 → 高级」允许本机应用通信，并检查端口。';
-export function localRequest(port,path,body,metadata){
+export function localRequest(port,path,body,metadata,write){
   const data=body===undefined?null:Buffer.isBuffer(body)?body:Buffer.from(JSON.stringify(body));
   const headers={'Zotero-API-Version':'3','X-Zotero-Connector-API-Version':'3'};
+  if(write){
+    headers['Zotero-Server-ID']=write.server;
+    if(write.key){
+      headers['Zotero-API-Key']=write.key;
+      headers['If-Unmodified-Since-Version']=String(write.version);
+    }
+  }
   if(data)Object.assign(headers,{'Content-Type':metadata?'application/pdf':'application/json','Content-Length':data.length});
   if(metadata)headers['X-Metadata']=JSON.stringify(metadata).replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   return new Promise((done,fail)=>{
-    const req=request({host:'127.0.0.1',port,path,method:data?'POST':'GET',headers,agent:false},res=>{
+    const req=request({host:'127.0.0.1',port,path,method:write?.key?'PATCH':data?'POST':'GET',headers,agent:false,signal:write?.signal},res=>{
       const chunks=[];let size=0;
       res.on('data',chunk=>{
         size+=chunk.length;
@@ -58,18 +66,48 @@ export function localRequest(port,path,body,metadata){
       res.on('error',()=>fail(new ZoteroError(offline)));
       res.on('end',()=>done({status:res.statusCode,headers:res.headers,text:Buffer.concat(chunks).toString('utf8')}));
     });
-    const timer=setTimeout(()=>{req.destroy();fail(new ZoteroError('连接超时，请检查 Zotero 是否正在启动或忙于同步'));},metadata?90000:path==='/api/'?2600:16000);
-    req.on('error',()=>fail(new ZoteroError(offline)));
+    const timer=setTimeout(()=>{req.destroy();fail(new ZoteroError('连接超时，请检查 Zotero 是否正在启动或忙于同步'));},metadata||path==='/api/local/authorize'?90000:path==='/api/'?2600:16000);
+    req.on('error',error=>fail(Object.assign(new ZoteroError(offline),{refused:error.code==='ECONNREFUSED'})));
     req.on('close',()=>clearTimeout(timer));
     req.end(data);
   });
 }
+// Do not accept an executable path or command from a web page. Only look up
+// the installed Zotero desktop app, and never change an existing window.
+export const canStart=process.platform==='win32'||process.platform==='darwin';
+export async function startZotero(){
+  ensure(canStart,'请手动启动 Zotero 桌面版');
+  const run=promisify(execFile);
+  try{
+    if(process.platform==='darwin'){
+      await run('/usr/bin/open',['-gj','-a','Zotero'],{timeout:8000});
+      return;
+    }
+    const script=[
+      "$ErrorActionPreference='Stop'",
+      "if(Get-Process -Name zotero -ErrorAction SilentlyContinue){exit 0}",
+      "$roots=@('HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Zotero*','HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Zotero*')",
+      "$paths=@(Get-ItemProperty -Path $roots -ErrorAction SilentlyContinue | Where-Object {$_.DisplayName -eq 'Zotero'} | Select-Object -ExpandProperty InstallLocation)",
+      "$paths+=Join-Path $env:ProgramFiles 'Zotero'",
+      "foreach($path in $paths){if(!$path -or $path -notmatch '^[A-Za-z]:\\\\'){continue}; $exe=Join-Path $path 'zotero.exe'; if(Test-Path -LiteralPath $exe -PathType Leaf){Start-Process -FilePath $exe -WindowStyle Minimized; exit 0}}",
+      'exit 1'
+    ].join('\n');
+    const shell=join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+    await run(shell,['-NoProfile','-NonInteractive','-Command',script],{timeout:8000,windowsHide:true});
+  }catch{throw new ZoteroError('未能启动已安装的 Zotero，请手动打开桌面版后重试');}
+}
 const clean=(v,n=500)=>typeof v==='string'?v.replace(/\0/g,'').trim().slice(0,n):'';
 export function describe(row){
   const d=row.data||{},key=itemKey(row.key||d.key);
-  const creators=(d.creators||[]).slice(0,120).map(c=>clean(c.name||[c.firstName,c.lastName].filter(Boolean).join(' '),160)).filter(Boolean);
-  return {key,title:clean(d.title||d.filename,2000)||key,authors:creators,year:clean(d.date).match(/\b(?:1|2)\d{3}\b/)?.[0]||'',
-    doi:clean(d.DOI),journal:clean(d.publicationTitle),abstract:clean(d.abstractNote,32000),
+  const names=(d.creators||[]).filter(c=>!c.creatorType||c.creatorType==='author').slice(0,120)
+    .map(c=>c.name||[c.firstName,c.lastName].filter(Boolean).join(' ')).filter(Boolean);
+  const creators=names.map(name=>clean(name,1024));
+  const oversized=[];
+  if(d.title?.length>4096)oversized.push('title');
+  if(names[0]?.length>1024)oversized.push('author');
+  if(d.abstractNote?.length>65536)oversized.push('abstract');
+  return {key,title:clean(d.title||d.filename,4096)||key,authors:creators,year:clean(d.date).match(/\b(?:1|2)\d{3}\b/)?.[0]||'',
+    doi:clean(d.DOI),journal:clean(d.publicationTitle),abstract:clean(d.abstractNote,65536),...(oversized.length?{oversized}:{}),
     tags:(d.tags||[]).slice(0,100).map(t=>clean(t.tag,100)).filter(Boolean),
     version:Number(row.version)||0,kind:clean(d.itemType),changed:clean(d.dateModified,32)};
 }
@@ -107,8 +145,33 @@ export async function connect(address,expected,transport=localRequest){
     return {id:String(t.libraryID)+':'+(t.id||0),name:[t.libraryName,t.id?t.name:''].filter(Boolean).join(' / '),
       writable:t.libraryID===1&&t.libraryEditable===true&&t.editable!==false,files:t.filesEditable===true};
   };
-  const info={port,server,version:clean(hello.headers['x-zotero-version'],64)};
+  const version=clean(hello.headers['x-zotero-version'],64);
+  const info={port,server,version,writable:parseInt(version,10)>=10&&!server.startsWith('legacy-')};
+  // Zotero 10+ requires a user-granted, local-only key and a database ID.
+  // Keep reusable authorizations only in memory, scoped to this server.
+  const write=async(path,body,options={})=>{
+    ensure(info.writable,'写入已有书目需要 Zotero 10 或更高版本');
+    const res=await transport(port,path,body,undefined,{server,...options});
+    ensure(res.status!==412&&res.headers?.['zotero-server-id']===server,'Zotero 资料库或条目已变化，请重新预览');
+    ensure(res.status!==403,'Zotero 未授权写入，已保留两端原件');
+    ensure(res.status!==401,'Zotero 写入授权已过期，请重新预览并授权');
+    ensure(res.status!==429,'Zotero 限制了授权次数，请稍后再试');
+    ensure(res.status!==409,'Zotero 正在保存其他修改，请稍后重新预览');
+    ensure(res.status>=200&&res.status<300,'Zotero 写入失败（HTTP '+res.status+'），请检查书目字段');
+    return res;
+  };
   return {info, item, kids, target,
+    async authorize(signal){
+      const grant=parse(await write('/api/local/authorize',{appName:'DSH Paper Workbench'},{signal}));
+      ensure(typeof grant?.key==='string'&&/^[a-z0-9]{32}$/i.test(grant.key),'Zotero 未返回有效的本机写入授权');
+      return {key:grant.key,remember:grant.remember===true};
+    },
+    async patch(key,version,fields,token){
+      ensure(Number.isSafeInteger(version)&&version>=0&&/^[a-z0-9]{32}$/i.test(token),'写入版本或授权无效');
+      ensure(Object.keys(fields).length&&Object.keys(fields).every(k=>['title','date','abstractNote','creators'].includes(k)),'书目字段无效');
+      const res=await write(root+'/items/'+itemKey(key),fields,{key:token,version});
+      ensure(res.status===204,'未能确认写入结果，请重新核对');
+    },
     async collections(){
       const list=[];
       for(let i=0;i<10000;i+=100){

@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="dpr-ui-csrf" content="__DPR_UI_CSRF__"><title>文献工作台 · 批量翻译</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><script src="/paper-reader/vendor/workbench-theme.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="dpr-ui-csrf" content="__DPR_UI_CSRF__"><title>文献工作台 · 批量翻译</title>
 <style>
 :root{color-scheme:light dark;--bg:#f4f6f1;--panel:#fff;--wash:#edf3ec;--text:#24382d;--muted:#677b6c;--border:#d7e1d5;--accent:#285c42;--accent-ink:#fff;--danger:#b84039;--shadow:0 5px 24px #25482f08}
 @media(prefers-color-scheme:dark){:root{--bg:#101b15;--panel:#18271e;--wash:#203529;--text:#e1ece2;--muted:#a1b5a5;--border:#334c3b;--accent:#9ac8a6;--accent-ink:#11261a;--danger:#ffaaa1;--shadow:0 5px 24px #0002}}
@@ -10,7 +10,35 @@ dialog{width:min(620px,calc(100vw - 32px));max-height:calc(100dvh - 32px);paddin
 @media(prefers-reduced-motion:reduce){.panel{animation:none}button{transition:none}}
 [hidden]{display:none!important}
 
-.provider-pool{margin-top:18px;border-top:1px solid var(--border);padding-top:14px}.provider-pool-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.provider-list{display:grid;gap:8px;max-height:190px;overflow:auto;margin-top:9px;padding-right:3px}.provider-card{border:1px solid var(--border);border-radius:8px;padding:9px;background:var(--panel)}.provider-card-main{display:flex;justify-content:space-between;gap:8px}.provider-card-meta{color:var(--muted);font-size:12px;overflow-wrap:anywhere}.provider-card-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.provider-fields{display:grid;gap:8px;margin-top:10px}.provider-fields[hidden]{display:none}.provider-fields input{width:100%}
+.service-switch{display:inline-flex;gap:3px;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:3px;margin:8px 0 17px}
+.service-switch button{color:var(--muted);background:transparent;border:1px solid transparent;padding:5px 15px;min-height:31px}
+.service-switch button[aria-pressed=true]{background:var(--panel);color:var(--accent);font-weight:600;border-color:var(--border);box-shadow:0 1px 2px #1624390a}
+.service-switch button:hover:not(:disabled){border-color:var(--border)}
+.provider-head,.provider-card-main,.provider-actions,.provider-card-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.provider-head,.provider-card-main{justify-content:space-between}
+.provider-head>div:first-child{min-width:0;flex:1 1 215px}
+.provider-head b{font-size:15px}
+.provider-head p{font-size:13px;overflow-wrap:anywhere;margin:3px 0}
+.provider-actions button,.provider-card-actions button{min-height:30px;padding:4px 10px}
+.provider-list{display:grid;gap:10px;margin-top:14px}
+.provider-list>p{padding:22px 14px;margin:0;text-align:center;border:1px dashed var(--border);border-radius:10px;background:var(--bg)}
+.provider-card{border:1px solid var(--border);border-radius:10px;min-width:0;padding:14px 16px}
+.provider-card[aria-current=true]{border-color:color-mix(in srgb,var(--accent) 48%,var(--border))}
+.provider-card-main strong{overflow-wrap:anywhere;min-width:0}
+.provider-card-main span{font-size:12px;color:var(--muted);background:var(--bg);border-radius:5px;padding:2px 7px}
+.provider-card[aria-current=true] .provider-card-main span{color:var(--accent);background:var(--wash)}
+.provider-card-meta{color:var(--muted);font-size:13px;overflow-wrap:anywhere;margin-top:5px}
+.provider-card-actions{margin-top:10px;gap:4px}
+.provider-card-actions button{border-color:transparent;min-height:28px;padding:3px 8px;background:var(--bg)}
+.provider-card-actions button[data-action=delete]{color:var(--danger);background:transparent;margin-left:auto}
+#service-status{font-size:13px;color:var(--accent);overflow-wrap:anywhere}
+#service-status:not(:empty){margin-top:10px}
+#service-status[data-tone=error],#parse-info[data-tone=error]{color:var(--danger)}
+#endpoint-dialog .dialog-fields .full{grid-column:1/-1}
+#endpoint-dialog .dialog-fields>div{min-width:0}
+#endpoint-dialog .dialog-fields input,#endpoint-dialog .dialog-fields select{min-height:36px;font-size:14px;padding:6px 10px}
+#endpoint-dialog #cfg-source{font-size:12px;margin:6px 0 0}
+#parser-panel .pref>input{max-width:100%;flex:0 1 290px}
 .settings-shell{display:grid;grid-template-columns:150px minmax(0,1fr);min-height:260px;max-height:calc(100dvh - 150px);overflow:auto}.settings-nav{display:grid;align-content:start;gap:6px;padding:16px;border-right:1px solid var(--border);background:var(--wash)}.settings-nav button{text-align:left}.settings-shell section{padding:20px}.settings-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}@media(max-width:560px){.settings-shell{grid-template-columns:1fr}.settings-nav{border-right:0;border-bottom:1px solid var(--border);grid-template-columns:repeat(2,minmax(0,1fr))}.settings-shell section{padding:16px}}
 .settings-embed .workbench-header,.settings-embed main{display:none}
 #dpr-settings-surface.embed{position:static;display:block;width:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit}
@@ -57,8 +85,8 @@ html.settings-embed body{padding:0;display:block;background:var(--panel)}
 .pref{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);padding:15px 0}
 .pref>span:first-child{font-weight:600}.pref small{display:block;margin-top:3px;font-weight:400}.pref select{min-width:150px}.slider input{max-width:105px;accent-color:var(--accent)}output{min-width:36px;font-variant-numeric:tabular-nums}
 .settings-actions{margin-top:22px;align-items:center}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:24px 0}.stats>div,.inset{padding:16px;border-radius:10px;background:var(--bg);border:1px solid var(--border)}.stats strong,.stats span{display:block}.stats strong{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}.stats span{color:var(--muted);font-size:13px;margin-bottom:5px}.hint{margin:22px 0 8px;border-left:3px solid var(--accent);padding:10px 14px;line-height:1.7;background:var(--wash);border-radius:0 8px 8px 0}
-.path-row{margin:8px 0}.inset{margin-top:20px}.provider-card{padding:12px}.provider-fields{grid-template-columns:100px minmax(0,1fr);align-items:center}.provider-fields>div{grid-column:1/-1;text-align:right}
-#endpoint-dialog{width:min(760px,96vw)}#endpoint-dialog .dialog-fields{grid-template-columns:1fr 1fr}
+.path-row{margin:8px 0}.inset{margin-top:20px}
+#endpoint-dialog{width:min(590px,96vw)}#endpoint-dialog .dialog-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 #dpr-data-health[data-tone=error],#dpr-endpoint-summary[data-tone=error]{color:var(--danger)}
 @media(max-width:850px){.stats{grid-template-columns:1fr 1fr}.work-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:510px}#dpr-settings-surface.embed .settings-shell{grid-template-columns:164px 1fr}}
 @media(max-width:650px){.header-inner,main{padding-inline:12px}.header-main{flex-wrap:wrap}.header-main p{font-size:12px}#dpr-settings-surface.embed .settings-shell{display:block}
@@ -70,6 +98,58 @@ html.settings-embed body{padding:0;display:block;background:var(--panel)}
 #dpr-settings-surface :is(h2,h3)[tabindex]:focus{outline:none}
 @media(min-width:851px){.work-grid,.support-grid{grid-auto-rows:max(460px,calc(100dvh - 186px))}}
 @media(max-width:650px){.header-main>.header-actions button{min-height:30px;padding:5px 8px}}
+#dpr-settings-surface.embed .settings-shell{height:calc(100dvh - 67px);min-height:0;overflow:hidden}
+#dpr-settings-surface.embed .settings-shell section{overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;scrollbar-gutter:stable}
+#dpr-settings-surface.embed .settings-shell [data-dpr-settings-section=zotero]{padding:0;max-width:none;min-height:0}
+#zotero-frame{width:100%;height:100%;border:0;display:block}
+.theme-wrap,.format-row,.extras,.extras label,#themes,#themes button,.name-piece,.paper-choice{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.theme-wrap{justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--border)}
+#themes button:before{content:'';width:14px;height:14px;border-radius:50%;background:var(--swatch)}
+#themes button[aria-pressed=true]{border-color:var(--accent);background:var(--wash);color:var(--accent)}
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:15px 0}
+.settings-grid select{display:block;width:100%;margin-top:5px}.settings-grid label{font-size:13px;color:var(--muted)}
+.format-row{margin:14px 0 7px}.format-row b{margin-right:auto}.extras{gap:18px;padding-block:3px}
+.name-piece{background:var(--wash);border-radius:6px;cursor:grab;color:var(--accent);padding:3px 5px 3px 10px;gap:3px}
+.name-piece button{background:transparent;min-height:24px;min-width:24px;padding:1px 4px;border:0}
+#e-example{padding:9px 13px;background:var(--bg);border:1px solid var(--border);border-radius:6px}
+#e-list{max-height:230px;overflow:auto;background:var(--panel);padding:8px}#e-list label{display:flex;gap:8px;padding:5px;overflow-wrap:anywhere}
+#e-list label:hover{background:var(--wash)}
+#parse-info,#e-status{overflow-wrap:anywhere}
+@media(max-width:650px){
+#dpr-settings-surface.embed .settings-shell{display:flex;flex-direction:column}
+#dpr-settings-surface.embed .settings-nav{flex:none}
+#dpr-settings-surface.embed .settings-shell section{flex:1}
+}
+#selection-section .section-head{flex-wrap:wrap}
+.lang-pair{display:flex;gap:7px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.lang-pair select{padding:4px 8px;max-width:125px;color:var(--text)}
+#papers .paper{align-items:center;gap:7px;padding-block:5px}
+#papers .paper input{margin:0}
+.paper-preview,.ignore{border:0;background:transparent;line-height:1.45;min-height:26px}
+.paper-preview{text-align:left;white-space:normal;min-width:0;flex:1;padding:3px;overflow-wrap:anywhere}
+.paper-preview:hover:not(:disabled){color:var(--accent);text-decoration:underline}
+.ignore{color:var(--muted);font-size:12px;padding:3px 6px}
+#quick-look{width:min(850px,95vw);overflow:hidden}
+#quick-look::backdrop{backdrop-filter:none;background:#15233470}
+#quick-look header{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border)}
+#quick-look strong{flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#quick-look header button{padding:4px 10px}
+#look-page{height:min(76dvh,880px,calc(100dvh - 103px));overflow:auto;overscroll-behavior:contain;background:var(--bg);padding:10px;scrollbar-gutter:stable;overflow-anchor:none;outline-offset:-2px}
+#look-document{position:relative;margin:auto;min-width:0;max-width:800px;overflow-anchor:none}
+.look-sheet{position:absolute;left:0;right:0;display:grid;place-items:center;color:var(--muted);background:var(--panel);border:0;box-shadow:0 1px 5px #131a201a;contain:strict;overflow:hidden;font-size:13px}
+.look-sheet canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#look-info,#look-input{font-variant-numeric:tabular-nums}
+#look-info{color:var(--muted);white-space:nowrap}
+#quick-look #look-input{width:50px;text-align:center;padding:4px 3px;height:32px}
+@media(max-width:650px){#quick-look header{gap:4px;padding:8px}#quick-look header button{padding:3px 7px}#quick-look #look-input{width:42px}}
+#w-setup .inset{margin-top:20px}#w-setup .w-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#w-setup .w-line input{min-width:min(180px,100%);flex:1;font:inherit;padding:8px;border:1px solid var(--border);border-radius:7px;color:inherit;background:var(--panel)}
+#w-setup .w-check{display:flex;gap:8px;align-items:center;margin:14px 0}#w-setup input{accent-color:var(--accent)}
+#w-setup :is(#w-status,#w-report){white-space:pre-line;overflow-wrap:anywhere;user-select:text;color:var(--accent);line-height:1.75;font-size:13px}
+#w-status:not(:empty){margin-top:12px}#w-advanced{border-top:1px solid var(--border);margin:22px 0 8px;padding:16px 0}
+#w-advanced summary{cursor:pointer;font-size:14px;font-weight:600}#w-setup small{line-height:1.8;color:var(--muted)}
+.w-jump{text-align:right}.w-jump button{border:0;color:var(--accent);font-size:12px;padding:5px;background:transparent}
+#w-setup [hidden]{display:none!important}
 </style>
 <dialog id="dpr-settings-surface" data-dpr-settings-surface data-dpr-settings-return-focus="true" aria-labelledby="dpr-settings-title">
 <form method="dialog">
@@ -78,55 +158,177 @@ html.settings-embed body{padding:0;display:block;background:var(--panel)}
 <div class="settings-shell">
 <nav class="settings-nav" aria-label="设置分区">
 <button type="button" data-dpr-settings-tab="reading">阅读与对话</button>
-<button type="button" data-dpr-settings-deep-link="translation" data-dpr-settings-tab="translation">翻译服务</button>
-<button type="button" id="zotero-open" title="管理本机 Zotero 连接、导入和导出">Zotero 联动</button>
+<button type="button" data-dpr-settings-tab="context">会话隔离</button>
+<button type="button" data-dpr-settings-tab="window">独立窗口</button>
+<button type="button" data-dpr-settings-tab="enrichment">摘要与书目</button>
+<button type="button" data-dpr-settings-deep-link="translation" data-dpr-settings-tab="translation">翻译与解析</button>
+<button type="button" data-dpr-settings-tab="zotero" id="zotero-open" title="管理本机 Zotero 连接、导入和导出">Zotero 联动</button>
 <button type="button" data-dpr-settings-deep-link="data"  data-dpr-settings-tab="data">数据与存储</button>
 </nav>
+<section data-dpr-settings-section="window" hidden id="w-setup">
+<h3 data-dpr-settings-dialog-focus tabindex="-1">独立窗口</h3>
+<p>单屏可直接用「专注阅读」。想把 PDF 拖到另一块屏幕时，再配置系统窗口。</p>
+<div class="inset">
+ <b id="w-title">窗口版副本</b>
+ <p id="w-note">检查当前客户端…</p>
+ <div id="w-choices" hidden>
+  <label for="w-root">存放位置</label>
+  <div class="w-line"><input id="w-root" readonly><button type="button" id="w-choose">选择文件夹</button><button type="button" hidden id="w-reset">默认位置</button></div>
+  <label class="w-check"><input type="checkbox" id="w-link" checked> 在桌面创建单独的快捷方式</label>
+  <button type="button" class="primary" id="w-create">一键创建窗口版</button>
+ </div>
+ <div id="w-done" hidden>
+  <div class="w-line"><input id="w-path" aria-label="窗口版启动路径" readonly><button type="button" id="w-copy">复制路径</button><button type="button" id="w-folder">打开文件夹</button></div>
+  <small>副本与原版共用 DSH 配置和文献。要回退，从应用菜单退出副本，启动原版即可。</small>
+ </div>
+ <div id="w-status" role="status"></div>
+</div>
+<details id="w-advanced" hidden>
+ <summary>高级选项 · 原版就地启用与还原</summary>
+ <p>替换原版的应用归档，启动入口不变。只接受经过校验的构建。自动保留完整原归档和独立还原工具。请在升级 DSH 或卸载工作台前先还原。</p>
+ <div class="w-line"><button type="button" id="w-inspect">检查原版和备份</button><button type="button" id="w-install" hidden>备份并就地启用</button><button type="button" id="w-restore" hidden>还原原版</button></div>
+ <p id="w-report" role="status"></p>
+</details>
+<p class="hint">仅支持 Windows x64 的 0.3.0-rc.1 和 0.2.2-rc.5 指定构建。副本约占 1.5 GB。两种方式均在本机处理，不会自动退出 DSH。</p>
+</section>
+<section data-dpr-settings-section="context" id="context-panel" hidden>
+<h3 data-dpr-settings-dialog-focus tabindex="-1">会话隔离</h3>
+<div id="context-controls"></div><p role="status" id="context-status" class="meta"></p>
+</section>
 <section data-dpr-settings-section="reading" hidden>
 <h3 data-dpr-settings-dialog-focus tabindex="-1">阅读与对话</h3>
 <p>偏好保存在本机，修改后自动生效。</p>
+<div class="theme-wrap"><b>主题色</b><div id="themes" aria-label="工作台主题色"></div></div>
 <label class="pref"><span>界面字号<small>文献库、工具栏和论文对话正文。PDF 用阅读器缩放。</small></span>
 <select id="opt-font"><option value="13">小号</option><option value="14">标准</option><option value="16">大号</option></select></label>
 <label class="pref"><span>文献库行距<small>紧凑布局可显示更多文献。</small></span>
 <select id="opt-density"><option value="regular">舒适</option><option value="compact">紧凑</option></select></label>
 <label class="pref"><span>点击左侧文献时<small>不支持独立窗口的客户端会使用专注阅读。</small></span>
 <select id="opt-open"><option value="dock">右侧阅读栏</option><option value="popup">独立窗口</option><option value="focus">专注阅读</option></select></label>
+<div class="w-jump"><button id="w-jump" type="button">配置独立窗口与还原</button></div>
 <label class="pref"><span>打开阅读窗口时<small>仅影响新打开的独立窗口和专注阅读。</small></span>
 <select id="opt-start"><option value="last">延续上次状态</option><option value="chat">展开论文对话</option><option value="pdf">仅显示文献</option></select></label>
 <label class="pref"><span>对话栏宽度<small>可以在阅读时拖动分隔线，双击恢复默认。</small></span>
 <span class="slider"><input aria-label="对话栏宽度" type="range" min="30" max="64" step="1" id="opt-width"><output id="opt-width-out">40%</output></span></label>
 <label class="pref"><span>分屏同步滚动<small>原文和译文并排时按页联动。</small></span><input type="checkbox" id="opt-sync"></label>
+<label class="pref"><span>在普通侧栏显示文献工作区<small>关闭后只在文献工作台中显示，工作区和会话均保留。</small></span><input type="checkbox" id="opt-side"></label>
+<label class="pref"><span>从新会话的工作区选择器隐藏文献库<small>仅隐藏已确认路径的文献工作区，不影响本篇对话。</small></span><input type="checkbox" id="opt-pick"></label>
 <div class="settings-actions"><button id="reset-reading" type="button">恢复阅读偏好</button><span class="meta" id="prefs-status" role="status"></span></div>
 <p class="hint">每篇文献单独保存对话。点击「本篇对话」或在阅读器中划词提问，即可接着这篇文献的会话继续。</p>
 </section>
+<section data-dpr-settings-section="zotero" hidden>
+<iframe id="zotero-frame" title="Zotero 联动"></iframe>
+</section>
 <section data-dpr-settings-section="translation" aria-labelledby="dpr-translation-title" hidden>
-<h3 id="dpr-translation-title" data-dpr-settings-dialog-focus tabindex="-1">翻译服务</h3>
-<p>管理翻译模型、连接地址和备用端点。这里仅展示密钥掩码。</p>
-<div class="inset"><b>当前配置</b><p id="dpr-endpoint-summary" data-dpr-endpoint-summary class="settings-summary">正在读取端点配置…</p></div>
-<div class="settings-actions"><button type="button" class="primary" data-dpr-batch-quick-action id="dpr-open-endpoint">管理端点</button><button type="button" id="dpr-endpoint-refresh">刷新状态</button></div>
-<p class="hint">连接测试与翻译可能产生费用。自动翻译只处理开启后新增且确认是英文的文献。</p>
+<h3 id="dpr-translation-title" data-dpr-settings-dialog-focus tabindex="-1">翻译与解析</h3>
+<div class="service-switch" role="group" aria-label="选择服务">
+<button type="button" id="service-translation" aria-controls="translation-panel" aria-pressed="true">翻译服务</button>
+<button type="button" id="service-parser" aria-controls="parser-panel" aria-pressed="false">PDF 解析</button>
+</div>
+<div id="translation-panel" aria-labelledby="service-translation">
+<div class="provider-head">
+<div><b>模型端点</b><p id="dpr-endpoint-summary" data-dpr-endpoint-summary class="settings-summary">正在读取端点配置…</p></div>
+<div class="provider-actions"><button type="button" id="dpr-endpoint-refresh">刷新</button><button type="button" id="provider-add" disabled>添加端点</button></div>
+</div>
+<div id="service-status" role="status" aria-live="polite"></div>
+<div id="provider-list" class="provider-list"></div>
+<p class="hint">列表中第一个已启用的端点用于全文翻译、摘要和书目。划词翻译可按顺序尝试备用端点。连接测试与模型调用可能产生费用。</p>
+</div>
+<div id="parser-panel" aria-labelledby="service-parser" hidden>
+<div id="pdf-engine" class="inset" hidden>
+<b>带批注 PDF 导出与翻译引擎</b>
+<p id="engine-state" role="status"></p>
+<button id="prepare-engine" type="button">检查并准备引擎</button>
+</div>
+<p>普通论文用内置 PDF.js 读取文本即可。遇到扫描件、复杂表格或需要引用公式时，可用 MinerU 重新转录。</p>
+<label class="pref"><span>转录服务</span><select id="parser-mode"><option value="off">内置 PDF.js</option><option value="local">MinerU 本地服务</option><option value="cloud">MinerU 云端</option></select></label>
+<div id="parser-local" hidden>
+<label class="pref"><span>本地地址<small>请先启动 MinerU API 服务。</small></span><input type="url" id="parse-url" placeholder="http://127.0.0.1:8000"></label>
+<label class="pref"><span>解析方式</span><select id="parse-method"><option value="auto">自动识别</option><option value="ocr">扫描件 · OCR</option><option value="txt">文本层</option></select></label>
+<label class="pref"><span>本地密钥<small>服务未要求时留空</small></span><input id="parse-key" type="password" autocomplete="off"></label>
+</div>
+<div id="parser-cloud" hidden>
+<p class="hint">云端转录会将所选 PDF 发送到 MinerU。请先确认你有权上传文献，连接测试仅验证配置。</p>
+<label class="pref"><span>模型</span><select id="parse-model"><option value="pipeline">Pipeline</option><option value="vlm">VLM</option></select></label>
+<label class="pref"><span>MinerU Token</span><input id="cloud-key" type="password" autocomplete="off"></label>
+</div>
+<div class="settings-actions"><button id="parse-test" type="button">测试连接</button><button id="parse-save" class="primary" type="button">保存解析设置</button><span class="meta" id="parse-info" role="status"></span></div>
+<p class="hint">启用云端后，转录工具在没有可用缓存时可能上传所选原文。也可在阅读器的公式面板重新转录。关闭 MinerU 不会删除原 PDF 和已生成的内容。批量翻译仍按原始 PDF 的文字层判断可译性。</p>
+</div></section>
+<section data-dpr-settings-section="enrichment" hidden>
+<h3 data-dpr-settings-dialog-focus tabindex="-1">摘要与书目</h3>
+<p id="enrich-endpoint">使用翻译服务的首选端点。开启后只对新导入文献自动运行。</p>
+<label class="pref"><span>自动摘要<small>可将关键词、研究证据和精读问题一起生成。</small></span><input type="checkbox" id="e-summary"></label>
+<div class="settings-grid">
+<label>摘要形式<select id="e-format"><option value="structured">结构化摘要</option><option value="paragraph">自然段</option><option value="points">要点列表</option><option value="critique">研究评议</option></select></label>
+<label>详细程度<select id="e-length"><option value="short">精简 · 约 120 字</option><option value="medium">标准 · 300–500 字</option><option value="long">深入 · 约 800 字</option></select></label>
+<label>输出语言<select id="e-language"><option value="zh">中文</option><option value="en">英文</option><option value="original">跟随原文</option></select></label>
+</div>
+<div class="extras"><label><input type="checkbox" value="keywords">关键词</label><label><input type="checkbox" value="evidence">样本与证据</label><label><input type="checkbox" value="glossary">术语表</label><label><input type="checkbox" value="questions">精读问题</label></div>
+<label class="pref"><span>自动提取书目<small>姓名、年份与原始标题。资料不足时保留待核对状态。</small></span><input type="checkbox" id="e-name"></label>
+<label class="pref"><span>按书目自动改名<small>仅对新导入且能在原文核实书目信息的文献生效。</small></span><input type="checkbox" id="e-rename"></label>
+<div class="format-row"><b>文件名格式</b><select id="e-separator" aria-label="字段分隔符"><option value="-">短横线</option><option value="_">下划线</option><option value=" - ">带空格的短横线</option><option value=" · ">间隔号</option><option value=" ">空格</option></select></div>
+<div class="format-row" id="e-pieces"></div><p class="meta" id="e-example"></p>
+<div class="settings-actions"><button type="button" class="primary" id="e-save" disabled>保存设置</button><button type="button" id="e-reload">重新读取</button><span id="e-status" role="status" class="meta"></span></div>
+<div class="inset"><b>补齐已有文献</b><p class="meta">按当前保存的规则补齐缺少的摘要和书目，不改文件名。结果未知的任务可能已经计费，请先核对。</p>
+<div class="format-row"><select id="e-scope" aria-label="补齐范围"><option value="failed">最近一次未成功</option><option value="all">全库缺失</option></select><button type="button" id="e-repair">检查文献</button></div>
+<div id="e-list" hidden></div><div class="format-row" id="e-footer" hidden><button id="e-all" type="button">全选</button><button class="primary" type="button" id="e-start">确认选择</button><button type="button" id="e-stop" hidden>停止后续</button></div><p id="e-result" role="status"></p></div>
 </section>
 <section data-dpr-settings-section="data" aria-labelledby="dpr-data-title" hidden>
-<h3 id="dpr-data-title" data-dpr-settings-dialog-focus tabindex="-1">数据与存储</h3>
+<style>
+.storage-line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.storage-line h3,.storage-line h4{margin:0}.storage-line h4{font-size:15px;font-weight:600}
+#data-stats{margin:16px 0 20px}#data-stats>div{padding:12px 14px}
+#data-stats strong{font-size:18px;overflow-wrap:anywhere}
+#storage-move{margin-top:20px;padding-top:17px;border-top:1px solid var(--border)}
+#storage-move p{line-height:1.6}#storage-move .path-row{margin-block:10px 12px}
+#storage-move .settings-actions{margin-top:0;gap:12px}#storage-move progress{display:block;width:100%;height:7px;margin-top:12px;accent-color:var(--accent)}
+#storage-move progress[hidden]{display:none}#storage-result{overflow-wrap:anywhere;color:var(--accent);font-weight:500}
+#storage-result[data-tone=error]{color:var(--danger)}#storage-move details{border-top:1px solid var(--border);margin-top:17px;padding-top:12px}
+#storage-move summary{cursor:pointer;color:var(--muted)}#storage-move .meta{overflow-wrap:anywhere}
+@media(max-width:480px){#data-stats>div{padding:9px 11px}#data-stats strong{font-size:16px}}
+</style>
+<div class="storage-line"><h3 id="dpr-data-title" data-dpr-settings-dialog-focus tabindex="-1">数据与存储</h3>
+<button type="button" id="dpr-data-health-check">重新检查</button></div>
 <p id="dpr-data-health" data-dpr-data-health-status role="status">正在读取…</p>
 <div id="data-stats" class="stats"></div>
-<label for="dpr-data-path">当前文献目录</label><div class="path-row">
+<div class="storage-line"><label for="dpr-data-path">当前文献目录</label><span id="copy-status" role="status"></span></div>
+<div class="path-row">
 <input id="dpr-data-path" type="text" readonly autocomplete="off"><button type="button" id="copy-data-path" disabled>复制</button></div>
 <p id="data-detail" class="meta"></p>
-<div class="settings-actions"><button type="button" id="dpr-data-health-check">重新检查</button><span id="copy-status" role="status"></span></div>
-<p class="hint">文献数量按当前目录索引统计。占用空间包括原文、译本、缓存和回收站等文件。对话正文由 DSH 保存，仅复制 PDF 无法备份聊天。</p>
+<div id="storage-move">
+<div class="storage-line"><h4><label for="storage-target">迁移文献库</label></h4><span id="storage-size" class="meta"></span></div>
+<p class="meta" id="storage-guide">请先保存并关闭阅读页，等待当前任务和文献对话结束。可带着已暂停的队列迁移。选择仅自己可访问的本地空文件夹。</p>
+<div class="path-row">
+<input id="storage-target" type="text" placeholder="选择文件夹，或填写新目录的绝对路径" autocomplete="off" spellcheck="false" aria-describedby="storage-guide" disabled>
+<button type="button" id="storage-choose" disabled>选择文件夹</button>
+</div>
+<div class="settings-actions">
+<button type="button" id="storage-start" class="primary" disabled>迁移并切换</button>
+<span id="storage-caption" class="meta">逐个文件校验，成功后自动切换。原目录保留为备份。</span>
+</div>
+<progress aria-label="迁移进度" id="storage-progress" max="100" hidden></progress>
+<p class="meta" id="storage-result" role="status" aria-live="polite"></p>
+<p class="meta" id="storage-backup" hidden></p>
+<details class="meta"><summary>哪些内容会一起迁移？</summary>
+<p>原文和所有译本、笔记、批注、摘要、书目、学习记录、会话关联、Zotero 关联、阅读缓存和回收站都会复制。目录内可能包含翻译端点密钥，请妥善保管新旧目录。</p>
+<p>聊天正文与原有工作区仍由 DSH 管理。新建文献会话使用新目录，历史会话可能仍引用原路径。Zotero 的文库与附件位置不变，PDF 引擎沿用原安装位置。</p>
+<p>迁移期间可关闭设置，请保持 DSH 运行，避免编辑或同步新旧目录。迁移中断或校验失败时继续使用原目录。</p>
+</details>
+</div>
 </section>
 </div></form></dialog>
 
-<header class="workbench-header"><div class="header-inner"><div class="header-main"><div><div class="eyebrow">PAPER WORKBENCH / TRANSLATION</div><h1>文献工作台 · 批量翻译</h1><p>按顺序在后台翻译，关闭面板后继续。运行任务可能产生 API 费用。</p></div><div class="header-actions"><button class="header-settings" id="refresh">刷新</button><button id="dpr-settings-open" data-dpr-settings-open class="header-settings primary" type="button" aria-haspopup="dialog">设置</button><button id="cfg-open" data-dpr-batch-quick-action class="header-settings" type="button" aria-haspopup="dialog">端点设置</button></div></div><p class="meta">关闭此页面或阅读器后继续；退出 DSH 后停止，重开后恢复未完成队列。暂停在当前文献结束后生效。</p><div id="status" role="status"></div>
+<header class="workbench-header"><div class="header-inner"><div class="header-main"><div><div class="eyebrow">PAPER WORKBENCH / TRANSLATION</div><h1>文献工作台 · 批量翻译</h1><p>按顺序在后台翻译，关闭面板后继续。运行任务可能产生 API 费用。</p></div><div class="header-actions"><button class="header-settings" id="refresh">刷新</button><button id="dpr-settings-open" data-dpr-settings-open class="header-settings" type="button" aria-haspopup="dialog">设置</button><button id="cfg-open" data-dpr-batch-quick-action class="header-settings" type="button" aria-haspopup="dialog">端点设置</button></div></div><p class="meta">关闭此页面或阅读器后继续；退出 DSH 后停止，重开后恢复未完成队列。暂停在当前文献结束后生效。</p><div id="status" role="status"></div>
 <nav class="page-tabs" aria-label="翻译工作台"><button data-batch-page="tasks">翻译任务</button><button data-batch-page="automation">自动翻译</button><button data-batch-page="review">待确认文献<span id="review-badge">…</span></button></nav></div></header>
 <main>
 <div class="work-grid">
-<section id="selection-section" class="panel" aria-labelledby="selection-title"><div class="section-head"><div><div class="section-index">01 / LIBRARY</div><h2 id="selection-title">选择文献</h2></div></div><div class="selection-tools"><label for="translation-filter">译本筛选</label><select id="translation-filter"><option value="pending">待翻译</option><option value="translated">已翻译</option><option value="source-zh">中文原文</option><option value="review">需核对</option><option value="all">全部</option></select><input id="search" type="search" placeholder="搜索专题或文献名" aria-label="搜索文献"></div><p class="meta">只列出可批量翻译的英文原文。中文原文、扫描件和已有译本不会自动加入。</p><div class="actions"><button id="select-visible">全选搜索结果</button><button id="clear-selection">清空选择</button><button id="enqueue" class="primary">加入队列（0）</button></div><div id="library-progress" role="status" class="meta" style="margin:0 0 8px">正在读取目录…</div><div id="papers" class="scroll">正在读取文献…</div></section>
+<section id="selection-section" class="panel" aria-labelledby="selection-title"><div class="section-head"><div><div class="section-index">01 / LIBRARY</div><h2 id="selection-title">选择文献</h2></div><div class="lang-pair"><select id="source" aria-label="本次原文语言"></select> → <select id="target" aria-label="本次译文语言"></select></div></div><div class="selection-tools"><label for="translation-filter">译本筛选</label><select id="translation-filter"><option value="pending">待翻译</option><option value="translated">已翻译</option><option value="source-zh">中文原文</option><option value="review">需核对</option><option value="ignored">已忽略</option><option value="all">全部</option></select><input id="search" type="search" placeholder="搜索专题或文献名" aria-label="搜索文献"></div><p class="meta">只列出可批量翻译的英文原文。中文原文、扫描件和已有译本不会自动加入。</p><div class="actions"><button id="select-visible">全选搜索结果</button><button id="clear-selection">清空选择</button><button id="enqueue" class="primary">加入队列（0）</button></div><div id="library-progress" role="status" class="meta" style="margin:0 0 8px">正在读取目录…</div><div id="papers" class="scroll">正在读取文献…</div></section>
 <section id="queue-section" class="panel" aria-labelledby="queue-title"><div class="section-head"><div><h2 id="queue-title">后台队列</h2></div></div><p class="meta">暂停只影响后续任务，当前文献将继续处理。</p><div class="actions"><button id="pause">暂停队列</button><button id="resume">继续</button><button id="clear-finished">清理已完成</button><button id="retry-failed" type="button">批量重试失败</button><button id="clear-failed" type="button">清除失败记录</button></div><div id="summary" class="meta"></div><div id="queue-list" class="scroll">正在加载…</div></section>
 </div>
 <div class="support-grid">
-<section id="automation-section" class="panel" aria-labelledby="automation-title"><div class="section-head"><div><div class="section-index">03 / AUTOMATION</div><h2 id="automation-title">自动翻译</h2></div></div><div class="policy-global"><label class="paper"><input id="global-automation" type="checkbox">全局自动翻译：所有文献库</label><p class="meta">覆盖现有和未来新建的所有文献库，仅处理开启后新加入的英文文献。默认关闭；历史文献可在上方手动批选。</p></div><details class="help"><summary>自动翻译规则</summary><h3>按文献库自动翻译</h3><p class="meta">默认关闭。开启后仅监听新加入的英文 PDF，现有文献不回溯；可能产生 API 费用。关闭自动翻译仅停止新增入队，不移除已排队或运行的任务；要阻止后续执行，请暂停队列。暂停队列不会关闭监听。</p></details><div id="automation-status" role="status">正在加载…</div><div id="automation-topics"></div><div id="cost-confirm" class="confirmation" role="region" aria-label="确认自动翻译费用" hidden><p id="cost-description"></p><button id="confirm-automation">确认开启并接受费用</button> <button id="cancel-automation">取消</button></div></section>
+<section id="automation-section" class="panel" aria-labelledby="automation-title"><div class="section-head"><div><div class="section-index">03 / AUTOMATION</div><h2 id="automation-title">自动翻译</h2></div></div><div class="lang-pair" style="margin-bottom:10px">自动翻译方向<select id="auto-source" aria-label="自动翻译原文语言"></select> → <select id="auto-target" aria-label="自动翻译目标语言"></select><button id="save-pair" disabled>保存方向</button><span id="auto-info" role="status"></span></div>
+<div class="policy-global"><label class="paper"><input id="global-automation" type="checkbox">全局自动翻译：所有文献库</label><p class="meta">覆盖现有和未来新建的所有文献库，仅处理开启后新加入且符合语言规则的文献。默认关闭；历史文献可在上方手动批选。</p></div><details class="help"><summary>自动翻译规则</summary><h3>按文献库自动翻译</h3><p class="meta">默认关闭。开启后仅监听新加入且符合已保存语言方向的 PDF，现有文献不回溯；可能产生 API 费用。关闭自动翻译仅停止新增入队，不移除已排队或运行的任务；要阻止后续执行，请暂停队列。暂停队列不会关闭监听。</p></details><div id="automation-status" role="status">正在加载…</div><div id="automation-topics"></div><div id="cost-confirm" class="confirmation" role="region" aria-label="确认自动翻译费用" hidden><p id="cost-description"></p><button id="confirm-automation">确认开启并接受费用</button> <button id="cancel-automation">取消</button></div></section>
 <section id="pending-section" class="panel" aria-labelledby="pending-title" hidden>
 <div class="section-head"><div><h2 id="pending-title">待确认文献</h2></div>
 <select id="review-view" aria-label="提醒状态"><option value="open">待确认</option><option value="removed">已移除</option></select></div>
@@ -139,7 +341,34 @@ html.settings-embed body{padding:0;display:block;background:var(--panel)}
 </section>
 </div>
 </main>
-<dialog id="endpoint-dialog" aria-labelledby="endpoint-title"><form id="endpoint-form" autocomplete="off" novalidate><header class="dialog-head"><div><div class="eyebrow">CONNECTION / 翻译服务</div><h2 id="endpoint-title">翻译端点设置</h2></div><button id="cfg-close" class="close-settings" type="button" aria-label="关闭端点设置">×</button></header><div class="dialog-body"><div class="dialog-fields"><div><label for="cfg-provider">供应商预设</label><select id="cfg-provider"></select></div><div><label for="cfg-url">API 基址</label><input id="cfg-url" type="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false"></div><div><label for="cfg-model">模型</label><input id="cfg-model" type="text" list="cfg-model-list" placeholder="可自由输入模型名" autocomplete="off" spellcheck="false"><datalist id="cfg-model-list"></datalist></div><div><label for="cfg-key">API Key</label><input id="cfg-key" type="password" placeholder="输入此端点的 API Key" autocomplete="off" spellcheck="false"></div></div><div class="provider-pool"><div class="provider-pool-head"><h3 id="provider-pool-title">备用端点与优先级</h3><button id="provider-add" type="button">添加端点</button></div><div id="provider-list" class="provider-list"></div><div id="provider-fields" class="provider-fields" hidden><label for="provider-name">名称</label><input id="provider-name" type="text"><label for="provider-base-url">API 基址</label><input id="provider-base-url" type="url"><label for="provider-model">模型</label><input id="provider-model" type="text"><label for="provider-key">API Key</label><input id="provider-key" type="password" placeholder="编辑时留空可保留原密钥"><label for="provider-concurrency">并发数</label><input id="provider-concurrency" type="number" min="1" max="64"><div><button id="provider-cancel" type="button">取消</button> <button id="provider-save" type="button" class="primary">保存端点</button></div></div></div><p id="cfg-source" class="meta"></p><p class="endpoint-warning">测试并保存会向该端点发送连接测试请求，可能产生 API 费用。保存后不会自动开始翻译；请返回文献手动操作。</p><div id="cfg-status" role="status" aria-live="polite"></div><footer class="dialog-footer"><button id="cfg-cancel" type="button">取消</button><button id="cfg-save" class="primary" type="submit">测试并保存</button></footer></div></form></dialog>
+<dialog id="consent" aria-labelledby="consent-title"><div class="dialog-body"><h3 id="consent-title">确认操作</h3><p id="consent-copy"></p><div class="dialog-footer"><button id="decline">取消</button><button id="agree" class="primary">确认继续</button></div></div></dialog>
+<dialog id="quick-look" aria-labelledby="look-title">
+<header><strong id="look-title">预览原文</strong>
+<button id="look-prev" aria-label="上一页" title="上一页（←）">‹</button>
+<input id="look-input" aria-label="预览页码" title="输入页码，按回车跳转" type="text" inputmode="numeric" autocomplete="off" disabled>
+<span id="look-info"></span>
+<button id="look-next" aria-label="下一页" title="下一页（→）">›</button>
+<button id="look-close">关闭</button></header>
+<div id="look-page" tabindex="0" role="region" aria-label="PDF 原文快速预览"></div></dialog>
+<dialog id="endpoint-dialog" aria-labelledby="endpoint-title">
+<form id="endpoint-form" autocomplete="off" novalidate>
+<header class="dialog-head"><h2 id="endpoint-title">添加端点</h2><button id="cfg-close" class="close-settings" type="button" aria-label="关闭端点编辑">×</button></header>
+<div class="dialog-body">
+<div class="dialog-fields" id="provider-fields">
+<div><label for="cfg-provider">供应商预设</label><select id="cfg-provider"></select></div>
+<div id="provider-label"><label for="provider-name">名称</label><input id="provider-name" type="text" placeholder="留空使用服务域名" maxlength="120"></div>
+<div class="full"><label for="provider-base-url">API 基址</label><input id="provider-base-url" type="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false"></div>
+<div><label for="provider-model">模型</label><input id="provider-model" type="text" list="cfg-model-list" maxlength="200" placeholder="可直接输入模型名" autocomplete="off" spellcheck="false"><datalist id="cfg-model-list"></datalist></div>
+<div id="concurrency-label"><label for="provider-concurrency">并发数</label><input id="provider-concurrency" type="number" min="1" max="64" step="1" value="4"></div>
+<div class="full"><label for="provider-key">API Key</label><input id="provider-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="cfg-source"><p id="cfg-source" class="meta"></p></div>
+</div>
+<p class="endpoint-warning">测试会向当前地址发送一次模型请求，可能产生 API 费用。保存不会启动翻译。</p>
+<div id="cfg-status" role="status" aria-live="polite"></div>
+<footer class="dialog-footer"><button id="provider-cancel" type="button">取消</button><button id="provider-save" type="submit">仅保存</button><button id="cfg-save" type="button" class="primary">测试并保存</button></footer>
+</div>
+</form></dialog>
+<link rel="stylesheet" href="/paper-reader/vendor/chat-context.css">
+<script src="/paper-reader/vendor/chat-context.js"></script>
 <script>
 (() => {
  const $=id=>document.getElementById(id),selected=new Map();
@@ -147,21 +376,66 @@ html.settings-embed body{padding:0;display:block;background:var(--panel)}
  const key=p=>p.kind==='legacy'&&p.id?'legacy:'+p.id:p.paperId?'paper:'+p.paperId:JSON.stringify([p.topic,p.name]);
  const paperRef=p=>({topic:p.topic,name:p.name,...(p.paperId?{paperId:p.paperId}:{}),...(p.collectionId?{collectionId:p.collectionId}:{})});
  const collectionRef=topic=>collections.find(c=>c.topic===topic)||{topic};
- const state=p=>p.translation?.sourceLanguage==='chinese'?'source-zh':
-   p.translation?.state==='missing'&&p.translation.sourceLanguage==='unknown'?'language':p.translation?.state||'unknown';
+ const languages={auto:'自动识别',zh:'中文',en:'英文',ja:'日语',ko:'韩语',fr:'法语',de:'德语',es:'西班牙语'}
+ let savedPair='',manualPair=false
+ for(const prefix of ['','auto-']){
+   for(const [code,title] of Object.entries(languages)){
+     $(prefix+'source').add(new Option(title,code))
+     if(code!=='auto')$(prefix+'target').add(new Option(title,code))
+   }
+   $(prefix+'source').value='en';$(prefix+'target').value='zh'
+ }
+ const detected=p=>p.translation?.sourceLang||({english:'en',chinese:'zh',japanese:'ja',korean:'ko',french:'fr',german:'de',spanish:'es'})[p.translation?.sourceLanguage]||'unknown'
+ const targetState=p=>p.translation?.state==='checking'?'checking':p.translation?.targetStates?.[$('target').value]||($('target').value==='zh'?p.translation?.state:p.translation?'missing':'unknown')
+ const state=p=>detected(p)==='zh'&&$('target').value==='zh'?'source-zh':targetState(p)==='missing'&&detected(p)==='unknown'?'language':targetState(p)||'unknown'
+ const ignored=p=>!!p.paperId&&automation.ignoredPaperIds?.includes(p.paperId)
+ function fillLanguages(){
+   const pair=[automation.sourceLang||'en',automation.targetLang||'zh']
+   if(savedPair!==pair.join('/')){
+     $('auto-source').value=pair[0];$('auto-target').value=pair[1]
+     if(!manualPair){$('source').value=pair[0];$('target').value=pair[1]}
+     savedPair=pair.join('/')
+   }
+ }
+ function matchesSource(p){
+   const lang=detected(p),source=$('source').value,target=$('target').value
+   return source!==target&&lang!==target&&(lang===source||lang!=='unknown'&&source==='auto')
+ }
+ const pending=p=>matchesSource(p)&&targetState(p)==='missing'&&!ignored(p)&&!active(p)
+ const manualUnknown=p=>detected(p)==='unknown'&&$('source').value!=='auto'&&$('source').value!==$('target').value
+
  const healthLabels={checking:'核对中',language:'需核对原文语言或文字层','source-zh':'原文为中文',translated:'已翻译',missing:'待翻译',invalid:'待确认：译本损坏',unknown:'待确认：译本状态不明',stale:'待确认：源文件已变化'};
  const labels={queued:'等待',running:'进行中',done:'完成',failed:'失败',skipped:'已跳过'};
  async function api(path,body){const r=await fetch('/paper-reader/api'+path,{cache:'no-store',...(!body?{signal:AbortSignal.timeout(12000)}:{}),...(body?{method:'POST',headers:{'content-type':'application/json','x-dpr-ui-csrf':document.querySelector('meta[name="dpr-ui-csrf"]')?.content||''},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Error(d.error||'操作失败');return d;}
  // The settings dialog owns its draft; library polling never hydrates these fields.
  const settingsSurface=$('dpr-settings-surface');
-$('zotero-open').onclick=()=>{location.href='/paper-reader/zotero';};
+function selectTheme(id){
+ try{localStorage.setItem('dpr.ui.theme',id);window.dprPalette?.apply();$('prefs-status').textContent='主题已保存';}
+ catch{$('prefs-status').textContent='本机保存失败';}
+}
+for(const [id,[title,color]] of Object.entries(window.dprPalette?.themes||{})){
+ const btn=document.createElement('button')
+ btn.type='button';btn.dataset.themeOption=id;btn.style.setProperty('--swatch',color)
+ btn.onclick=()=>selectTheme(id);btn.textContent=title;$('themes').append(btn)
+}
+window.dprPalette?.apply();
+function openZotero(){
+ const frame=$('zotero-frame')
+ if(frame.hasAttribute('src'))return
+ const qs=new URLSearchParams(location.search)
+ const url=new URL('/paper-reader/zotero',location.href)
+ url.searchParams.set('embedded','1')
+ for(const k of ['paperId','collectionId'])if(qs.get(k))url.searchParams.set(k,qs.get(k))
+ if(!url.searchParams.has('collectionId')&&!url.searchParams.has('paperId'))url.searchParams.set('settings','1')
+ frame.onload=()=>window.dprPalette?.apply();frame.src=url.href
+}
 const settingsTabs=[...document.querySelectorAll('[data-dpr-settings-tab]')];
 let settingsReturnFocus=null;
 function setSettingsEmbed(on){const embed=on===true;document.documentElement.classList.toggle('settings-embed',embed);settingsSurface.classList.toggle('embed',embed);}
 function focusSettings(key){ const node=document.querySelector('[data-dpr-settings-'+'section="'+key+'"] [data-dpr-settings-dialog-focus]'); (node||document.querySelector('[data-dpr-settings-dialog-focus]'))?.focus(); }
 const prefSpecs={
  open:['dpr.open.location','dock'], font:['dpr.ui.font','14'], density:['dpr.ui.density','regular'], start:['dpr.chat.start','last'],
- width:['dpr.chat.width','40'], sync:['dpr.syncScroll','1']
+ width:['dpr.chat.width','40'], sync:['dpr.syncScroll','1'],side:['dpr.showLibraryWorkspaces','0'],pick:['dpr.hideLibraryPicker','0']
 };
 function refreshPrefs(){
   for(const [id,[key,fallback]] of Object.entries(prefSpecs)){
@@ -184,21 +458,24 @@ function storePref(id,reset=false){
 }
 for(const id of Object.keys(prefSpecs))$('opt-'+id).onchange=()=>storePref(id);
 $('opt-width').oninput=()=>$('opt-width-out').value=$('opt-width').value+'%';
-$('reset-reading').onclick=()=>{for(const id of Object.keys(prefSpecs))storePref(id,true);refreshPrefs();};
+$('reset-reading').onclick=()=>{for(const id of Object.keys(prefSpecs))storePref(id,true);selectTheme('slate');refreshPrefs();};
 window.addEventListener('storage',e=>{if(Object.values(prefSpecs).some(([key])=>key===e.key))refreshPrefs();});
 function openUnifiedSettings(target='reading',options={}){
+ if(endpointDialog.open){endpointStatus('请先保存或取消端点编辑。');return;}
+ const parserShortcut=target==='parser';if(parserShortcut)target='translation';
  const embed=options.embed===true||(settingsSurface.open&&settingsSurface.classList.contains('embed'));
  if(settingsSurface.open&&embed!==settingsSurface.classList.contains('embed'))settingsSurface.close();
  setSettingsEmbed(embed);
  if(!settingsSurface.open){settingsReturnFocus=document.activeElement;embed?settingsSurface.show():settingsSurface.showModal();}
- const key=['data','translation','reading'].includes(target)?target:'reading';
+ const key=settingsTabs.some(tab=>tab.dataset.dprSettingsTab===target)?target:'reading';
  for(const tab of settingsTabs){
    const active=tab.dataset.dprSettingsTab===key;
-   tab.classList.toggle('primary',active);tab.setAttribute('aria-pressed',String(active));
+   tab.classList.toggle('primary',active);if(active)tab.scrollIntoView({block:'nearest',inline:'nearest'});tab.setAttribute('aria-pressed',String(active));
  }
  for(const section of document.querySelectorAll('[data-dpr-settings-section]'))section.hidden=section.dataset.dprSettingsSection!==key;
  focusSettings(key);
- if(key==='data')void refreshDataHealth();else if(key==='translation')void refreshEndpointSummary();else refreshPrefs();
+ if(key==='window')void checkWindow();else if(key==='context')window.dprChatSettings?.(api,approve);else if(key==='zotero')openZotero();else if(key==='enrichment')void loadEnrich();
+ else if(key==='data')void refreshDataHealth();else if(key==='translation')showService(parserShortcut?'parser':'translation');else refreshPrefs();
 }
 settingsSurface.addEventListener('close',()=>{setSettingsEmbed(false);try{const url=new URL(location.href);url.searchParams.delete('settings');history.replaceState(null,'',url.href);}catch{}settingsReturnFocus?.focus?.();settingsReturnFocus=null;if(!ready&&!endpointDialog.open)void refresh();});
 $('dpr-settings-back').onclick=()=>{settingsSurface.close();};
@@ -206,17 +483,115 @@ settingsSurface.dataset.dprSettingsReturnFocus='true';
 settingsSurface.addEventListener('cancel',event=>{event.preventDefault();settingsSurface.close();});
 settingsSurface.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();settingsSurface.close();}});
 
-async function refreshEndpointSummary(){const out=$('dpr-endpoint-summary');if(!out)return;try{const response=await fetch('/paper-reader/api/translate/config',{method:'GET',cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error||'读取失败');const providers=(data.providers||[]).filter(p=>p.enabled!==false);const active=providers[0]||{};const host=(()=>{try{return new URL(data.baseUrl||active.baseUrl||'').host}catch{return ''}})();const parts=[];const hasEndpoint=providers.length>0||Boolean(data.baseUrl||data.model||data.hasApiKey);parts.push(providers.length?'已启用 '+providers.length+' 个端点':(hasEndpoint?'已保存端点':'尚未配置端点'));if(host)parts.push(host);const model=data.model||active.model;if(model)parts.push(model);const concurrency=active.concurrency??data.concurrency;if(concurrency)parts.push('并发 '+concurrency);if(data.hasApiKey||providers.some(p=>p.apiKeyHint))parts.push('密钥已保存');out.textContent=parts.join(' · ');out.dataset.tone=hasEndpoint?'ok':'warn';}catch(error){out.textContent='端点状态读取失败：'+(error?.message||'请求失败');out.dataset.tone='error';}}
-$('dpr-endpoint-refresh').onclick=()=>void refreshEndpointSummary();
 function formatSize(bytes){
  if(!Number.isFinite(bytes))return '—';
  let i=0;const units=['B','KB','MB','GB','TB'];
  while(bytes>=1024 && i<units.length-1){i++;bytes/=1024;}
  return bytes.toFixed(i>1?2:0)+' '+units[i];
 }
+const storageTarget=$('storage-target'),storageStart=$('storage-start'),storageChoose=$('storage-choose');
+const storageResult=$('storage-result'),storageMeter=$('storage-progress'),storageBackup=$('storage-backup');
+const migrationLabels={checking:'检查目录和任务',copying:'复制文献库',verifying:'校验文件',switching:'重新加载文献库'};
+let storageRestored=false,storageAvailable=false,storageBusy=false,storageChoosing=false,storageTimer,storageEpoch=0;
+function storageControls(){
+ const locked=storageBusy||storageChoosing;
+ storageTarget.disabled=storageChoose.disabled=locked||!storageAvailable;
+ const dest=storageTarget.value.trim(),source=$('dpr-data-path').value;
+ storageTarget.title=dest;$('dpr-data-path').title=source;
+ storageStart.disabled=locked||!storageAvailable||!source||!dest||source===dest;
+ storageStart.textContent=storageBusy?'迁移中…':'迁移并切换';
+ storageChoose.textContent=storageChoosing?'正在选择…':'选择文件夹';
+ $('storage-caption').textContent=storageBusy?'请保持 DSH 运行，避免修改新旧目录。'
+   :source&&source===dest?'请指定与当前目录不同的位置。':'逐个文件校验，成功后自动切换。原目录保留为备份。';
+}
+function storageStatus(text,error=false){
+ storageResult.textContent=text;
+ storageResult.dataset.tone=error?'error':'normal';
+}
+function showStorageBackup(path){
+ storageBackup.hidden=!path;
+ storageBackup.textContent=path?'原目录备份　'+path:'';
+}
+function showStorageProgress(data){
+ const active=Object.hasOwn(migrationLabels,data.phase);
+ clearTimeout(storageTimer);
+ const wasBusy=storageBusy;
+ storageBusy=active;
+ storageMeter.hidden=!active;
+ if(active){
+  if(data.target)storageTarget.value=data.target;
+  let status=migrationLabels[data.phase];
+  if(data.totalBytes>0 && ['copying','verifying'].includes(data.phase)){
+   const pct=(data.phase==='copying'?0:50)+Math.min(50,Math.floor(50*data.completedBytes/data.totalBytes));
+   storageMeter.value=pct;
+   status+='　'+pct+'%　'+formatSize(data.completedBytes)+' / '+formatSize(data.totalBytes);
+  }else storageMeter.removeAttribute('value');
+  storageStatus(status);
+  storageTimer=setTimeout(()=>pollStorageProgress(),700);
+ }else if(data.phase==='done'){
+  storageStatus((data.message||'迁移成功')+(data.files?'　共 '+data.files+' 个文件':''));
+  storageTarget.value='';
+  showStorageBackup(data.source);
+  if(wasBusy){
+   $('dpr-data-path').value=data.target;
+   $('zotero-frame').removeAttribute('src')
+   enrichPolicy=null;selected.clear();libraryReady=false;lastLibraryRead=0;savedPair=''
+   $('e-list').replaceChildren();$('e-list').hidden=$('e-footer').hidden=true
+   $('e-result').textContent='';$('e-status').textContent=''
+   try{parent.dispatchEvent(new parent.Event('dpr:library-updated'));}catch{}
+   if(!settingsSurface.open)void refresh();
+   void refreshDataHealth();
+  }
+ }else if(data.phase==='failed'){
+  storageStatus(data.message||'迁移未完成，继续使用原目录。',true);
+ }else if(wasBusy){
+  storageStatus('当前没有迁移任务，请重新检查文献目录。',true);
+  void refreshDataHealth();
+ }
+ storageControls();
+}
+async function pollStorageProgress(){
+ const epoch=++storageEpoch;
+ try{
+  const state=await api('/data-directory/progress');
+  if(epoch===storageEpoch)showStorageProgress(state);
+ }catch{
+  if(epoch!==storageEpoch)return;
+  storageStatus('暂时无法读取进度，正在重试。请保持 DSH 运行。',true);
+  storageTimer=setTimeout(()=>pollStorageProgress(),3000);
+ }
+}
+storageTarget.oninput=()=>{storageStatus('');storageControls();};
+storageTarget.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!storageStart.disabled)storageStart.focus();}};
+storageChoose.onclick=async()=>{
+ if(storageChoose.disabled)return;
+ storageChoosing=true;
+ storageControls();
+ try{
+  const result=await api('/data-directory/choose',{});
+  if(result.path){storageTarget.value=result.path;storageStatus('');}
+ }catch(e){storageStatus(e.message||'请手动填写目录的绝对路径。',true);}
+ finally{storageChoosing=false;storageControls();}
+};
+storageStart.onclick=async()=>{
+ if(storageStart.disabled)return;
+ const source=$('dpr-data-path').value,path=storageTarget.value.trim();
+ storageBusy=true;storageControls();
+ storageStatus('正在准备迁移…');
+ const epoch=++storageEpoch;
+ try{
+  const state=await api('/data-directory/migrate',{source,path,confirmMigration:true});
+  if(epoch===storageEpoch)showStorageProgress(state);
+ }catch(e){
+  if(epoch!==storageEpoch)return;
+  storageBusy=false;storageControls();storageStatus(e.message||'无法开始迁移，请重新检查目录。',true);
+  void refreshDataHealth();
+ }
+};
 async function refreshDataHealth(){
  const out=$('dpr-data-health'),stats=$('data-stats'),check=$('dpr-data-health-check');
  if(check.disabled)return;
+ storageAvailable=false;storageControls();
  check.disabled=true;out.textContent='正在统计目录…';out.dataset.tone='info';
  $('copy-status').textContent='';
  try{
@@ -230,8 +605,14 @@ async function refreshDataHealth(){
   }
   $('dpr-data-path').value=path;$('copy-data-path').disabled=!path;
   $('data-detail').textContent=[data.cache?'已发现阅读缓存':'未发现阅读缓存','排队及进行中 '+(counts.queue??data.queueCount??'—')+' 项',counts.missing?'索引中有 '+counts.missing+' 篇原文暂不可用':''].filter(Boolean).join('  ·  ');
+  storageAvailable=!!path&&dir.status==='ok';
+  $('storage-size').textContent=Number.isFinite(data.bytes)?'约需 '+formatSize(data.requiredBytes??data.bytes)+' 可用空间':'';
+  showStorageBackup(data.backup);
+  if(data.operation==='busy'||storageBusy)void pollStorageProgress();
+  else if(!storageRestored&&data.migration?.phase&&data.migration.phase!=='idle')showStorageProgress(data.migration);
+  storageRestored=true;
  }catch(error){out.textContent='读取失败，'+(error?.message||'请重试');out.dataset.tone='error';}
- finally{check.disabled=false;}
+ finally{check.disabled=false;storageControls();}
 }
 $('copy-data-path').onclick=async()=>{
  const path=$('dpr-data-path'),out=$('copy-status');
@@ -242,7 +623,6 @@ $('copy-data-path').onclick=async()=>{
 settingsTabs.forEach(tab=>tab.addEventListener('click',()=>openUnifiedSettings(tab.dataset.dprSettingsTab)));
 $('dpr-data-health-check').onclick=()=>void refreshDataHealth();
 $('dpr-settings-open').onclick=()=>openUnifiedSettings('reading',{embed:true});
-$('dpr-open-endpoint').onclick=()=>{openEndpointSettings();};
 window.addEventListener('message',event=>{if(event.source===parent&&event.origin===location.origin&&event.data?.type==='dpr:open-settings')openUnifiedSettings(event.data.target,{embed:true});});
 const endpointDialog=$('endpoint-dialog');
  const providers=[
@@ -251,129 +631,260 @@ const endpointDialog=$('endpoint-dialog');
   {id:'glm',name:'智谱 GLM',baseUrl:'https://open.bigmodel.cn/api/coding/paas/v4',models:['glm-5.3-flash','glm-5.3','glm-4.6']},
   {id:'kimi',name:'Kimi',baseUrl:'https://api.kimi.com/coding/v1',models:['k3']},
  ];
- let settingsGeneration=0,settingsLoading=false,settingsSaving=false;
- let providerRevision=0,providerItems=[],providerEditing=null;
- const providerList=$('provider-list');
- function providerSecret(p){return p.maskedApiKey||p.apiKeyHint||(p.hasApiKey?'[masked]':'');}
- function renderProviders(){providerList.replaceChildren();for(const p of providerItems){const card=document.createElement('div');card.className='provider-card';card.dataset.providerCard=p.id;const main=document.createElement('div');main.className='provider-card-main';const title=document.createElement('strong');title.textContent=p.name;const state=document.createElement('span');state.textContent=p.enabled?'启用中':'已停用';main.append(title,state);const meta=document.createElement('div');meta.className='provider-card-meta';meta.textContent=[p.baseUrl,p.model,providerSecret(p),({'unknown':'待检查',healthy:'正常','config-error':'检查配置'})[p.health]||p.health||'待检查','优先级 '+(p.priority??0),'并发 '+(p.concurrency??4)].join(' / ');const actions=document.createElement('div');actions.className='provider-card-actions';for(const [label,action] of [['编辑','edit'],['测试','test'],[p.enabled?'停用':'启用',p.enabled?'disable':'enable'],['上移','up'],['下移','down'],['删除','delete']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.action=action;b.onclick=()=>providerAction(p,action);actions.append(b);}card.append(main,meta,actions);providerList.append(card);}}
- function openProviderEditor(p){providerEditing=p?.id||null;$('provider-fields').hidden=false;$('provider-name').value=p?.name||'';$('provider-base-url').value=p?.baseUrl||'';$('provider-model').value=p?.model||'';$('provider-key').value='';$('provider-concurrency').value=p?.concurrency||4;}
- function providerAction(p,action){
-  if(settingsSaving||settingsLoading)return;
-  if(action==='delete'){
-    const btn=[...providerList.querySelectorAll('[data-provider-card]')].find(x=>x.dataset.providerCard===p.id)?.querySelector('[data-action=delete]');
-    if(!btn)return;
-    if(btn.dataset.confirm!=='1'){
-      btn.dataset.confirm='1';btn.textContent='确认删除';
-      setTimeout(()=>{btn.dataset.confirm='';btn.textContent='删除';},3500);return;
-    }
-  }
-  if(action==='edit'){openProviderEditor(p);return;}
-  if(action==='up'||action==='down'){
-   const ids=providerItems.map(item=>item.id), index=ids.indexOf(p.id), next=index+(action==='up'?-1:1);
-   if(index<0||next<0||next>=ids.length)return;
-   [ids[index],ids[next]]=[ids[next],ids[index]];
-   void providerMutate({action:'reorder',ids});return;
-  }
-  void providerMutate({action,id:p.id});
- }
- async function providerMutate(payload){
-  if(settingsLoading||settingsSaving)return false;
-  settingsSaving=true;endpointControls();endpointStatus('正在处理端点…');
-  try{
-   const result=await api('/translate/config',{...payload,expectedRevision:providerRevision,operationId:'ui-'+crypto.randomUUID()});
-   if(payload.action==='test'){endpointStatus('连接测试通过');return true;}
-   providerRevision=result.revision;providerItems=result.providers;renderProviders();
-   try{applyEndpointConfig(await api('/translate/config'));}
-   catch(error){endpointStatus('端点已保存，状态刷新失败：'+error.message,true);return true;}
-   endpointStatus(payload.action==='delete'?'端点已删除':'端点设置已保存');
-   return true;
-  }catch(error){
-   if(error.message.includes('revision 冲突')){
-    try{applyEndpointConfig(await api('/translate/config'));}catch{}
-   }
-   endpointStatus(error.message,true);return false;
-  }finally{settingsSaving=false;endpointControls();}
- }
- $('provider-add').onclick=()=>openProviderEditor();
- $('provider-cancel').onclick=()=>{$('provider-fields').hidden=true;providerEditing=null;};
- $('provider-save').onclick=async()=>{
-  const fields={name:$('provider-name').value.trim(),baseUrl:$('provider-base-url').value.trim(),model:$('provider-model').value.trim(),apiKey:$('provider-key').value.trim(),concurrency:Number($('provider-concurrency').value||4)};
-  const saved=await providerMutate(providerEditing?{action:'update',id:providerEditing,patch:fields}:{action:'add',provider:fields});
-  if(saved){$('provider-fields').hidden=true;providerEditing=null;$('provider-key').value='';}
- };
+ let settingsLoading=false,settingsSaving=false,settingsLoaded=false,legacyMode=false;
+ let providerRevision=0,providerItems=[],providerEditing=null,defaultEndpoint=null;
+ const providerList=$('provider-list'),providerSummary=$('dpr-endpoint-summary');
  const normalizedUrl=value=>String(value||'').trim().replace(/\/+$/,'');
- for(const provider of providers){const option=document.createElement('option');option.value=provider.id;option.textContent=provider.name;$('cfg-provider').append(option);}
- function endpointStatus(text,error=false){
-  const secret=$('cfg-key').value.trim();
-  $('cfg-status').textContent=secret?String(text).split(secret).join('[已隐藏]'):String(text);
-  $('cfg-status').dataset.tone=error?'error':'info';
+ const maskedKey=provider=>provider.maskedApiKey||provider.apiKeyHint||(provider.hasApiKey?'已保存':'未保存');
+ let engineTimer,enginePending=false
+ async function loadEngine(start=false){
+   if(enginePending)return
+   enginePending=true
+   clearTimeout(engineTimer)
+   const button=$('prepare-engine');button.disabled=true
+   try{
+     const info=await api('/pdf-engine',start?{confirmed:true}:undefined)
+     $('pdf-engine').hidden=info.state==='unsupported'||!info.state
+     $('engine-state').textContent=info.message||''
+     button.disabled=info.state==='running'
+     if(button.disabled)engineTimer=setTimeout(()=>loadEngine(),1400)
+   }catch(e){$('engine-state').textContent=e.message;button.disabled=false}
+   finally{enginePending=false}
+ }
+ $('prepare-engine').onclick=async()=>{
+   if(await approve('将检查本机引擎，缺失时联网下载 uv、Python、BabelDOC 和相关依赖。首次安装可能需要数分钟，请保持 DSH 运行。此操作不会上传论文或发起翻译。'))void loadEngine(true)
+ }
+ function showService(which){
+   const parser=which==='parser';
+   $('translation-panel').hidden=parser;$('parser-panel').hidden=!parser;
+   $('service-translation').setAttribute('aria-pressed',String(!parser));
+   $('service-parser').setAttribute('aria-pressed',String(parser));
+   $('dpr-translation-title').closest('section').scrollTop=0;
+   if(parser){void loadParser();void loadEngine()}else void refreshEndpointSummary();
+ }
+ $('service-parser').onclick=()=>showService('parser');
+ $('service-translation').onclick=()=>showService('translation');
+ $('cfg-open').onclick=()=>openUnifiedSettings('translation',{embed:true});
+ $('dpr-endpoint-refresh').onclick=()=>void refreshEndpointSummary();
+ function endpointStatus(text,error=false,area=endpointDialog.open?'cfg-status':'service-status'){
+   const secret=$('provider-key').value.trim(),out=$(area);
+   out.textContent=secret?String(text).split(secret).join('[已隐藏]'):String(text);
+   out.dataset.tone=error?'error':'info';
  }
  function endpointControls(){
-  for(const id of ['cfg-provider','cfg-url','cfg-model','cfg-key','cfg-save'])$(id).disabled=settingsLoading||settingsSaving;
-  $('cfg-cancel').disabled=$('cfg-close').disabled=settingsSaving;
-  for(const button of endpointDialog.querySelectorAll('.provider-pool button'))button.disabled=settingsLoading||settingsSaving;
-  $('cfg-save').textContent=settingsSaving?'验证并保存中…':'测试并保存';
+   const busy=settingsLoading||settingsSaving;
+   $('dpr-endpoint-refresh').disabled=busy;
+   $('provider-add').disabled=busy||!settingsLoaded;
+   $('provider-add').hidden=legacyMode&&providerItems.length>0;
+   for(const button of providerList.querySelectorAll('button'))button.disabled=busy||!settingsLoaded||button.dataset.boundary==='1';
+   for(const control of endpointDialog.querySelectorAll('button,input,select'))control.disabled=busy;
+   $('provider-save').hidden=legacyMode;
+   if(!settingsLoaded)$('cfg-save').disabled=$('provider-save').disabled=true;
+   $('provider-label').hidden=$('concurrency-label').hidden=legacyMode;
+   $('cfg-save').textContent=settingsSaving?'正在处理…':'测试并保存';
  }
- function modelSuggestions(provider){
-  $('cfg-model-list').replaceChildren();
-  for(const model of provider.models){const option=document.createElement('option');option.value=model;$('cfg-model-list').append(option);}
- }
- $('cfg-provider').onchange=()=>{
-  if(settingsLoading||settingsSaving)return;
-  const provider=providers.find(p=>p.id===$('cfg-provider').value)||providers[0];
-  modelSuggestions(provider);
-  if(provider.baseUrl)$('cfg-url').value=provider.baseUrl;
-  if(provider.models.length&&!provider.models.includes($('cfg-model').value.trim()))$('cfg-model').value=provider.models[0];
- };
- function discardEndpointSettings(){
-  if(settingsSaving)return;
-  $('provider-fields').hidden=true;providerEditing=null;$('provider-key').value='';
-  settingsGeneration++;settingsLoading=false;
-  $('cfg-key').value='';$('endpoint-form').reset();$('cfg-source').textContent='';endpointStatus('');modelSuggestions(providers[0]);endpointControls();
-  endpointDialog.close();if(settingsSurface.open)void refreshEndpointSummary();
+ function renderProviders(){
+   providerList.replaceChildren();
+   const enabled=providerItems.filter(p=>p.enabled!==false);
+   const active=enabled[0]||defaultEndpoint;
+   providerSummary.textContent=active?['当前使用 '+active.model,defaultEndpoint===active?'DSH 默认配置':enabled.length+' 个已启用'].join(' · '):providerItems.length?'所有端点均已停用':'请添加兼容 OpenAI 的模型端点';
+   providerSummary.dataset.tone=active?'ok':'warn';
+   const rows=defaultEndpoint?[defaultEndpoint,...providerItems]:providerItems;
+   if(!rows.length){
+     const empty=document.createElement('p');empty.textContent='还没有模型端点。添加后可用于翻译、摘要与书目。';providerList.append(empty);
+   }
+   for(const p of rows){
+     const card=document.createElement('div');card.className='provider-card';card.dataset.providerCard=p.id||'legacy';
+     if(p===active)card.setAttribute('aria-current','true');
+     const main=document.createElement('div');main.className='provider-card-main';
+     const title=document.createElement('strong');title.textContent=p.name==='Legacy'?'原有端点':p.name;
+     const state=document.createElement('span');state.textContent=p===active?'当前使用':p.enabled===false?'已停用':'备用';
+     main.append(title,state);
+     const url=document.createElement('div');url.className='provider-card-meta';url.textContent=p.baseUrl;
+     const meta=document.createElement('div');meta.className='provider-card-meta';
+     meta.textContent=[p.model,'密钥 '+maskedKey(p),p.concurrency?'并发 '+p.concurrency:'',p.health==='failed'?'上次连接失败':''].filter(Boolean).join('  ·  ');
+     const actions=document.createElement('div');actions.className='provider-card-actions';
+     const items=p===defaultEndpoint?[['另存为端点','copy']]:legacyMode?[['编辑','edit']]:
+       [['编辑','edit'],['测试','test'],[p.enabled===false?'启用':'停用',p.enabled===false?'enable':'disable'],['上移','up'],['下移','down'],['删除','delete']];
+     for(const [label,action] of items){
+       const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.action=action;
+       if(action==='up'&&p===providerItems[0]||action==='down'&&p===providerItems.at(-1))b.dataset.boundary='1';
+       if(action==='test')b.title='发送一次模型请求，可能产生费用';
+       b.onclick=()=>void providerAction(p,action,b);actions.append(b);
+     }
+     card.append(main,url,meta,actions);providerList.append(card);
+   }
  }
  function applyEndpointConfig(config){
-   $('cfg-url').value=config.baseUrl||'';$('cfg-model').value=config.model||'';
-   providerRevision=Number(config.revision||0);providerItems=Array.isArray(config.providers)?config.providers:[];renderProviders();
-   const provider=providers.find(p=>p.id!=='custom'&&normalizedUrl(p.baseUrl)===normalizedUrl(config.baseUrl))||providers[0];
-   $('cfg-provider').value=provider.id;modelSuggestions(provider);
-   $('cfg-key').placeholder=config.hasApiKey?'已保存（'+String(config.apiKeyHint||'已隐藏')+'），留空则不修改':'输入此端点的 API Key';
-   $('cfg-source').textContent=config.source==='file'?'当前生效：本界面保存的配置':config.source==='profile'?'当前生效：profile 默认配置；本界面保存后将覆盖默认值':'尚未配置翻译端点';
+   legacyMode=!Array.isArray(config.providers)&&config.version!==2;
+   providerRevision=Number(config.revision||0);
+   providerItems=[...(config.providers||[])].sort((a,b)=>(a.priority??0)-(b.priority??0));
+   defaultEndpoint=null;
+   if(config.baseUrl && config.model && !providerItems.some(p=>p.enabled!==false)){
+     const current={name:config.source==='profile'?'DSH 默认配置':'原有端点',model:config.model,baseUrl:config.baseUrl,
+       apiKeyHint:config.apiKeyHint,hasApiKey:config.hasApiKey,enabled:true};
+     if(legacyMode && config.source!=='profile')providerItems.push(current);else defaultEndpoint=current;
+   }
+   settingsLoaded=true;renderProviders();
  }
- async function openEndpointSettings(){
-  if(endpointDialog.open)return; // a repeated Host message must not replace an in-progress draft
-  const generation=++settingsGeneration;
-  $('endpoint-form').reset();$('cfg-key').value='';$('cfg-source').textContent='';modelSuggestions(providers[0]);
-  settingsLoading=true;endpointControls();endpointStatus('正在读取端点配置…');endpointDialog.showModal();
-  try{
-   const config=await api('/translate/config');
-   if(generation!==settingsGeneration||!endpointDialog.open)return;
-   applyEndpointConfig(config);
-   endpointStatus('');
-  }catch(error){if(generation===settingsGeneration&&endpointDialog.open)endpointStatus('读取配置失败：'+error.message,true);}
-  finally{if(generation===settingsGeneration){settingsLoading=false;endpointControls();}}
+ async function refreshEndpointSummary(){
+   if(settingsLoading||settingsSaving||endpointDialog.open)return;
+   settingsLoading=true;endpointControls();endpointStatus('');
+   if(!settingsLoaded)providerSummary.textContent='正在读取端点配置…';
+   try{applyEndpointConfig(await api('/translate/config'));}
+   catch(error){
+     settingsLoaded=false;providerSummary.textContent='无法读取配置，请刷新后重试';providerSummary.dataset.tone='error';
+     providerList.replaceChildren();endpointStatus(error.message,true);
+   }finally{settingsLoading=false;endpointControls();}
  }
- $('endpoint-form').onsubmit=async event=>{
-  event.preventDefault();if(!$('provider-fields').hidden){$('provider-save').click();return;}if(settingsSaving||settingsLoading)return;
-  settingsSaving=true;endpointControls();endpointStatus('正在测试连接并保存，请稍候…');
-  try{
-   const result=await api('/translate/config',{baseUrl:$('cfg-url').value.trim(),model:$('cfg-model').value.trim(),apiKey:$('cfg-key').value.trim()});
-   if(result.ok!==true)throw Error('服务未确认保存，请核对后重试');
-   settingsSaving=false;discardEndpointSettings();message('翻译端点已保存。请返回文献后手动开始翻译。');
-  }catch(error){endpointStatus('保存失败：'+error.message,true);}
-  finally{settingsSaving=false;endpointControls();}
+ const sendProvider=payload=>api('/translate/config',{...payload,expectedRevision:providerRevision,operationId:'ui-'+crypto.randomUUID()});
+ async function commitProvider(payload){
+   const result=await sendProvider(payload);
+   if(!Array.isArray(result.providers))throw Error('服务未返回端点列表，请刷新后检查保存结果');
+   applyEndpointConfig(result);
+   try{applyEndpointConfig(await api('/translate/config'));}catch{return '修改已保存，请稍后刷新生效状态。';}
+   return payload.action==='delete'?'端点已删除':'端点设置已保存';
+ }
+ async function providerAction(p,action,button){
+   if(settingsSaving||settingsLoading||!settingsLoaded||endpointDialog.open)return;
+   if(action==='edit'||action==='copy'){openProviderEditor(p);return;}
+   if(action==='delete'&&!await approve('确认删除端点「'+p.name+'」？依赖它的任务将改用下一个启用的端点或 DSH 默认配置。'))return;
+   let payload={action,id:p.id};
+   if(action==='up'||action==='down'){
+     const ids=providerItems.map(item=>item.id),index=ids.indexOf(p.id),next=index+(action==='up'?-1:1);
+     if(index<0||next<0||next>=ids.length)return;
+     [ids[index],ids[next]]=[ids[next],ids[index]];
+     payload={action:'reorder',ids};
+   }
+   settingsSaving=true;endpointControls();endpointStatus(action==='test'?'正在测试连接…':'正在保存…');
+   try{
+     if(action==='test'){
+       const result=await sendProvider(payload);
+       if(!result.ok)throw Error('连接未通过检查');
+       endpointStatus(p.name+' · 连接测试通过');
+     }else endpointStatus(await commitProvider(payload));
+   }catch(error){
+     if(error.message.includes('revision 冲突')){
+       settingsLoaded=false;endpointStatus('端点已在其他窗口修改，请刷新后重试。',true);
+     }else endpointStatus(error.message,true);
+   }finally{settingsSaving=false;endpointControls();if(button.isConnected&&!button.disabled)button.focus({preventScroll:true});}
+ }
+ function modelSuggestions(provider){
+   $('cfg-model-list').replaceChildren();
+   for(const model of provider.models)$('cfg-model-list').append(new Option(model,model));
+ }
+ for(const provider of providers)$('cfg-provider').add(new Option(provider.name,provider.id));
+ function updateKeyHint(){
+   const same=providerEditing&&normalizedUrl(providerEditing.baseUrl)===normalizedUrl($('provider-base-url').value);
+   $('provider-key').placeholder=same?'已保存 · '+maskedKey(providerEditing):'输入此端点的 API Key';
+   $('cfg-source').textContent=same?'留空沿用已保存的密钥。修改模型但未输入密钥时，请先保存再测试。':
+     providerEditing?'地址变更后请重新输入密钥，不会把原密钥发往新地址。':'仅保存到本机，列表中只显示掩码。';
+ }
+ $('provider-base-url').oninput=updateKeyHint;
+ $('cfg-provider').onchange=()=>{
+   const preset=providers.find(p=>p.id===$('cfg-provider').value)||providers[0];
+   modelSuggestions(preset);
+   if(preset.baseUrl){
+     if(normalizedUrl($('provider-base-url').value)!==normalizedUrl(preset.baseUrl))$('provider-key').value='';
+     $('provider-base-url').value=preset.baseUrl;
+   }
+   if(preset.models.length&&!preset.models.includes($('provider-model').value.trim()))$('provider-model').value=preset.models[0];
+   updateKeyHint();
  };
- endpointDialog.addEventListener('cancel',event=>{event.preventDefault();endpointStatus(settingsSaving?'正在验证并保存，请等待完成。':'设置草稿已保留。请显式保存、取消或关闭。');});
- $('cfg-open').onclick=()=>void openEndpointSettings();$('cfg-cancel').onclick=discardEndpointSettings;$('cfg-close').onclick=discardEndpointSettings;
+ function openProviderEditor(p){
+   if(settingsLoading||settingsSaving||!settingsLoaded||endpointDialog.open)return;
+   providerEditing=p&&p!==defaultEndpoint?p:null;
+   $('endpoint-form').reset();$('provider-key').value='';
+   $('endpoint-title').textContent=providerEditing?'编辑端点':'添加端点';
+   $('provider-name').value=p?.name||'';$('provider-base-url').value=p?.baseUrl||'';$('provider-model').value=p?.model||'';
+   $('provider-concurrency').value=p?.concurrency||4;
+   const preset=providers.find(item=>normalizedUrl(item.baseUrl)===normalizedUrl(p?.baseUrl))||providers[0];
+   $('cfg-provider').value=preset.id;modelSuggestions(preset);updateKeyHint();
+   endpointControls();endpointStatus('',false,'cfg-status');endpointDialog.showModal();
+   $(providerEditing?'provider-model':'cfg-provider').focus();
+ }
+ function discardEndpointSettings(){
+   if(settingsSaving)return;
+   $('provider-key').value='';$('endpoint-form').reset();providerEditing=null;
+   endpointDialog.close();
+ }
+ async function saveEndpoint(test){
+   if(settingsLoading||settingsSaving||!settingsLoaded||!endpointDialog.open)return;
+   const fields={name:$('provider-name').value.trim(),baseUrl:normalizedUrl($('provider-base-url').value),model:$('provider-model').value.trim(),apiKey:$('provider-key').value.trim(),concurrency:Number($('provider-concurrency').value)};
+   let url;
+   try{url=new URL(fields.baseUrl);}catch{}
+   if(!url||!['https:','http:'].includes(url.protocol)||url.username||url.password||url.hash||url.search||/\s/.test(fields.baseUrl)){
+     endpointStatus('请填写完整的 HTTP 或 HTTPS 服务基址，不含密钥、查询参数或片段。',true);return;
+   }
+   if(!fields.name)fields.name=url.host;
+   if(!fields.model){endpointStatus('请输入模型名称。',true);return;}
+   if(!Number.isInteger(fields.concurrency)||fields.concurrency<1||fields.concurrency>64){endpointStatus('并发数应为 1 至 64 的整数。',true);return;}
+   const reuse=providerEditing && normalizedUrl(providerEditing.baseUrl)===fields.baseUrl && !fields.apiKey;
+   if(!fields.apiKey&&!reuse){endpointStatus('请为此地址输入 API Key。',true);return;}
+   if(test&&!legacyMode&&reuse&&fields.model!==providerEditing.model){
+     endpointStatus('模型已更换。请先仅保存再测试，或重新输入 API Key 后测试并保存。',true);return;
+   }
+   settingsSaving=true;endpointControls();endpointStatus(test||legacyMode?'正在测试连接…':'正在保存…');
+   let saved=false,status='';
+   try{
+     if(legacyMode){
+       const result=await api('/translate/config',{baseUrl:fields.baseUrl,model:fields.model,apiKey:fields.apiKey});
+       if(result.ok!==true)throw Error('服务未确认保存，请核对后重试');
+       status='已测试并保存端点';
+       try{applyEndpointConfig(await api('/translate/config'));}catch{settingsLoaded=false;status='已保存，请刷新后查看配置。';}
+     }else{
+       if(test){
+         const result=await sendProvider(reuse?{action:'test',id:providerEditing.id}:{action:'test',provider:fields});
+         if(!result.ok)throw Error('连接未通过检查');
+       }
+       if(reuse)delete fields.apiKey;
+       if(!providerEditing)fields.priority=Math.max(-1,...providerItems.map(p=>p.priority??0))+1;
+       endpointStatus('正在保存…');
+       status=await commitProvider(providerEditing?{action:'update',id:providerEditing.id,patch:fields}:{action:'add',provider:fields});
+     }
+     saved=true;
+   }catch(error){
+     if(error.message.includes('revision 冲突')){
+       settingsLoaded=false;endpointStatus('端点已在其他窗口修改，草稿仍保留。请取消后刷新，重新核对。',true);
+     }else endpointStatus(error.message,true);
+   }finally{settingsSaving=false;endpointControls();}
+   if(saved){discardEndpointSettings();endpointStatus(status,false,'service-status');}
+ }
+ $('provider-add').onclick=()=>openProviderEditor();
+ $('provider-cancel').onclick=$('cfg-close').onclick=discardEndpointSettings;
+ $('cfg-save').onclick=()=>void saveEndpoint(true);
+ $('endpoint-form').onsubmit=event=>{event.preventDefault();void saveEndpoint(legacyMode);};
+ endpointDialog.addEventListener('cancel',event=>{
+   event.preventDefault();endpointStatus(settingsSaving?'正在处理，请等待完成。':'请保存或取消编辑，当前草稿已保留。');
+ });
  window.addEventListener('message',event=>{if(event.source===parent&&event.origin===location.origin&&event.data?.type==='dpr:open-translation-settings')openUnifiedSettings('translation',{embed:true});});
  function message(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
  function preserveControls(root){
   const focused=document.activeElement,label=root.contains(focused)?focused.getAttribute('aria-label'):null,top=root.scrollTop;
   return ()=>{root.scrollTop=top;if(label){const next=[...root.querySelectorAll('[aria-label]')].find(e=>e.getAttribute('aria-label')===label);if(next&&!next.disabled)next.focus({preventScroll:true});}};
  }
- function active(p){return queue.items.some(i=>key(i)===key(p)&&['queued','running'].includes(i.status));}
- function eligible(p){return state(p)==='missing' && p.translation?.sourceLanguage==='english' && !active(p);}
- function visible(){const q=$('search').value.toLocaleLowerCase(),filter=$('translation-filter').value;return papers.filter(p=>(p.topic+' '+p.name).toLocaleLowerCase().includes(q)&&(filter==='all'||(filter==='pending'?eligible(p):filter==='review'?!['checking','translated','source-zh','missing'].includes(state(p)):state(p)===filter)));}
+ function approve(text){
+   const d=$('consent')
+   if(d.open)return Promise.resolve(false)
+   $('consent-copy').textContent=text
+   return new Promise(resolve=>{
+     d.onclose=()=>resolve(d.returnValue==='accept')
+     $('agree').onclick=()=>d.close('accept')
+     $('decline').onclick=()=>d.close('cancel')
+     d.returnValue='';d.showModal()
+   })
+ }
+ function active(p){return queue.items.some(i=>key(i)===key(p)&&(i.targetLang||'zh')===$('target').value&&['queued','running'].includes(i.status));}
+ function eligible(p){
+   const mode=$('translation-filter').value
+   if(mode==='pending')return pending(p)
+   return mode!=='ignored'&&!active(p)&&(matchesSource(p)||manualUnknown(p))&&['missing','translated'].includes(targetState(p))
+ }
+ function visible(){
+   const q=$('search').value.toLocaleLowerCase(),filter=$('translation-filter').value
+   return papers.filter(p=>(p.topic+' '+p.name).toLocaleLowerCase().includes(q)&&(
+     filter==='all'||(filter==='pending'?pending(p):filter==='ignored'?ignored(p):filter==='source-zh'?detected(p)==='zh':filter==='review'?!['checking','translated','source-zh','missing'].includes(state(p)):targetState(p)===filter)))
+ }
  function pruneSelection(){const allowed=new Map(visible().filter(eligible).map(p=>[key(p),p]));for(const k of selected.keys()){const current=allowed.get(k);if(!current)selected.delete(k);else selected.set(k,paperRef(current));}}
  function updateControls(){
   const busy=mutating||!ready;
@@ -384,6 +895,8 @@ const endpointDialog=$('endpoint-dialog');
   $('clear-finished').disabled=busy||!automationReady||!queue.items.some(item=>['done','skipped'].includes(item.status));
   const failed=queue.items.some(i=>i.status==='failed'); $('retry-failed').disabled=busy||!failed; $('clear-failed').disabled=busy||!failed;
 
+  $('source').disabled=$('target').disabled=mutating;
+  $('save-pair').disabled=mutating||!automationReady||$('auto-source').value===$('auto-target').value;
   $('refresh').disabled=mutating;
   $('pause').disabled=mutating||!queueReady||queue.paused;$('resume').disabled=mutating||!queueReady||!queue.paused;
   $('global-automation').disabled=busy||!automationReady;$('global-automation').checked=automation.globalEnabled===true;
@@ -391,7 +904,8 @@ const endpointDialog=$('endpoint-dialog');
  }
  function renderPapers(){
   const hint=$('selection-section').querySelector('.meta');
-  hint.textContent=$('translation-filter').value==='pending'?'仅显示可加入队列的英文原文。切换筛选或搜索会清空勾选。':'仅可勾选尚未翻译的英文原文。中文原文无需翻译。';
+  hint.textContent=$('source').value===$('target').value?'请选择不同的原文和译文语言。':$('translation-filter').value==='ignored'?'忽略后不再提示，也不自动翻译。可随时恢复。':$('translation-filter').value==='pending'?'点击标题快速预览。忽略后不再提示或自动翻译。':'勾选已有译本可重新翻译。未识别的文献请先预览，再指定原文语言。';
+  if(libraryReady)$('library-progress').textContent=(checkingCount?'正在核对 '+(papers.length-checkingCount)+' / '+papers.length:'共 '+papers.length+' 篇')+' · '+languages[$('target').value]+'待译 '+papers.filter(pending).length+' 篇 · 可选 '+visible().filter(eligible).length+' 篇';
   pruneSelection();const root=$('papers'),restore=preserveControls(root);root.replaceChildren();const groups=new Map();
   for(const p of visible()){if(!groups.has(p.topic))groups.set(p.topic,[]);groups.get(p.topic).push(p);}
   for(const [topic,group] of groups){
@@ -399,9 +913,19 @@ const endpointDialog=$('endpoint-dialog');
    const h=document.createElement('label');h.className='topic paper';const all=document.createElement('input');all.type='checkbox';all.dataset.topic=topic;all.setAttribute('aria-label','选择当前结果：'+topic);all.disabled=mutating||!ready||!candidates.length;all.checked=!!candidates.length&&count===candidates.length;all.indeterminate=count>0&&count<candidates.length;
    all.onchange=()=>{if(mutating)return;for(const p of candidates)if(all.checked)selected.set(key(p),paperRef(p));else selected.delete(key(p));renderPapers();};const title=document.createElement('span');title.textContent=topic+'（可选 '+candidates.length+'）';h.append(all,title);root.append(h);
    for(const p of group){
-    const row=document.createElement('label');row.className='paper';const c=document.createElement('input');c.type='checkbox';c.dataset.paper='';c.checked=selected.has(key(p));c.disabled=mutating||!ready||!eligible(p);c.setAttribute('aria-label','选择文献：'+p.topic+' / '+p.name);
+    const row=document.createElement('div');row.className='paper';const c=document.createElement('input');c.type='checkbox';c.dataset.paper='';c.checked=selected.has(key(p));c.disabled=mutating||!ready||!eligible(p);c.setAttribute('aria-label','选择文献：'+p.topic+' / '+p.name);
     c.onchange=()=>{if(mutating)return;if(c.checked&&eligible(p))selected.set(key(p),paperRef(p));else selected.delete(key(p));renderPapers();};
-    const text=document.createElement('span');text.textContent=p.name+' · '+(healthLabels[state(p)]||'待确认：未知状态')+(active(p)?' · 已在活动队列':'');row.append(c,text);root.append(row);
+    const text=document.createElement('button');text.className='paper-preview';text.type='button';text.title='快速预览原文 · '+p.name
+    const src=languages[detected(p)]||'语言待核对'
+    text.textContent=p.name+' · '+src+(detected(p)===$('target').value?'原文':' · '+(healthLabels[state(p)]||'待核对'))+(active(p)?' · 已在队列':'')
+    text.onclick=()=>void preview(p);row.append(c,text)
+    if(p.paperId&&automationReady){
+      const btn=document.createElement('button');btn.className='ignore';btn.disabled=mutating
+      btn.textContent=ignored(p)?'恢复':'忽略';btn.title=ignored(p)?'恢复待翻译提示':'从待翻译移除并停止自动翻译，不删除文献'
+      btn.onclick=()=>changeRule({action:ignored(p)?'restore':'ignore',paperIds:[p.paperId]})
+      row.append(btn)
+    }
+    root.append(row)
    }
   }if(!root.children.length)root.textContent=checkingCount?'正在分批核对原文语言与译本…':'没有匹配的文献';updateControls();restore();
  }
@@ -410,7 +934,7 @@ const endpointDialog=$('endpoint-dialog');
   $('summary').textContent=(queue.paused?'后续任务已暂停':counts.running?'正在翻译':counts.queued?'等待开始':'当前空闲')+(queue.items.length?' · ':'')+Object.entries(counts).map(([k,v])=>(labels[k]||k)+' '+v).join(' / ');
   const root=$('queue-list'),restore=preserveControls(root);root.replaceChildren();
   for(const i of queue.items){
-   const row=document.createElement('div');row.className='job';const title=document.createElement('div');title.textContent=i.topic+' / '+i.name;
+   const row=document.createElement('div');row.className='job';const title=document.createElement('div');title.textContent=i.topic+' / '+i.name+' · '+(languages[i.sourceLang]||'英文')+' → '+(languages[i.targetLang]||'中文');
    const meta=document.createElement('div');meta.className='meta';meta.textContent=(labels[i.status]||i.status)+(i.phase?' · '+i.phase:'')+(i.error?' · '+i.error:'');row.append(title,meta);
    if(i.status==='failed'){const b=document.createElement('button');b.textContent='重试';b.setAttribute('aria-label','重试：'+i.topic+' / '+i.name);b.disabled=mutating||!ready;b.onclick=()=>action({action:'retry',id:i.id});row.append(b);}root.append(row);
   }if(!root.children.length){const note=document.createElement('p');note.className='empty-list';note.textContent='暂无翻译任务';root.append(note);}updateControls();restore();
@@ -419,7 +943,7 @@ const endpointDialog=$('endpoint-dialog');
   $('automation-status').textContent=!automationReady?'自动翻译状态不可用（禁止更改及清理记录；旧版后端请重开 DSH）':(automation.watching?'监听中':'未监听')+(automation.error?' · '+automation.error:'');
   const root=$('automation-topics'),restore=preserveControls(root);root.replaceChildren();
   for(const topic of topics){const target=Object.freeze({...collectionRef(topic)});const row=document.createElement('label');row.className='paper';const c=document.createElement('input');c.type='checkbox';c.dataset.automation=topic;if(target.collectionId)c.dataset.collectionId=target.collectionId;c.checked=automation.enabledTopics.includes(topic);c.disabled=mutating||!ready||!automationReady||automation.globalEnabled===true;c.setAttribute('aria-label','自动翻译：'+topic);const text=document.createElement('span');text.textContent=topic+(automation.globalEnabled?' · 全局已开启':c.checked?' · 已开启':' · 关闭');row.append(c,text);root.append(row);
-   c.onchange=()=>{c.checked=automation.enabledTopics.includes(topic);if(mutating)return;if(c.checked)void setAutomation(target,false);else{confirmTopic=target;$('cost-description').textContent='确认开启「'+topic+'」？将监听未来新增的英文 PDF 并自动调用翻译 API，可能产生费用；已有文献不会回溯。';$('cost-confirm').hidden=false;$('confirm-automation').focus();}};
+   c.onchange=()=>{c.checked=automation.enabledTopics.includes(topic);if(mutating)return;if(c.checked)void setAutomation(target,false);else{confirmTopic=target;$('cost-description').textContent='确认开启「'+topic+'」？将监听未来符合已保存语言方向的新增 PDF 并自动调用翻译 API，可能产生费用；已有文献不会回溯。';$('cost-confirm').hidden=false;$('confirm-automation').focus();}};
   }
   renderReviews();updateControls();restore();
  }
@@ -513,7 +1037,7 @@ const endpointDialog=$('endpoint-dialog');
     collections=(library.collections||[]).filter(c=>c.collectionId&&Array.isArray(c.segments)&&c.segments.length).map(c=>({collectionId:c.collectionId,topic:c.segments.join('/')}));
     topics=[...new Set([...(library.topics||[]),...collections.map(c=>c.topic),...papers.map(p=>p.topic)])].sort();
     libraryReady=true;
-    $('library-progress').textContent=checkingCount?'已核对 '+(papers.length-checkingCount)+' / '+papers.length+' 篇，已确认的英文原文可先选择。':'共 '+papers.length+' 篇 · 中文原文 '+papers.filter(p=>state(p)==='source-zh').length+' 篇 · 可加入 '+papers.filter(eligible).length+' 篇';
+    $('library-progress').textContent=checkingCount?'已核对 '+(papers.length-checkingCount)+' / '+papers.length+' 篇，已确认语言的原文可先选择。':'共 '+papers.length+' 篇 · 中文原文 '+papers.filter(p=>state(p)==='source-zh').length+' 篇 · 可加入 '+papers.filter(eligible).length+' 篇';
  }
  async function refresh(force=true){
    if(refreshing)return refreshing;
@@ -532,7 +1056,7 @@ const endpointDialog=$('endpoint-dialog');
         if(changed)lastLibraryRead=0;
         if(changed||!previousRender)renderQueue();
       },()=>{queueReady=false;paint();$('queue-list').textContent='队列暂不可用，请点击刷新';});
-      const autoTask=apply('/automation',data=>{automation=data;automationReady=true;},()=>{automationReady=false;});
+      const autoTask=apply('/automation',data=>{automation=data;automationReady=true;fillLanguages();},()=>{automationReady=false;});
       const libraryTask=needLibrary?apply('/library?view=summary',data=>{setLibrary(data);paint();renderPapers();},()=>{
          libraryReady=false;paint();$('library-progress').textContent='文献状态暂不可用，请刷新';
       }):Promise.resolve();
@@ -557,8 +1081,16 @@ const endpointDialog=$('endpoint-dialog');
   try{if(refreshing&&!control)await refreshing;if(!(control?queueReady:ready))throw Error('请先刷新文献库');
    if(body.action==='enqueue'){
     pruneSelection();const refs=[...selected.values()];if(!refs.length)throw Error('没有可加入的文献');let committed=0;
-    for(let offset=0;offset<refs.length;offset+=500){const batch=refs.slice(offset,offset+500);queue=await api('/translation-queue',{action:'enqueue',papers:batch});for(const p of batch)selected.delete(key(p));committed+=batch.length;message('已提交 '+committed+' / '+refs.length);render();}
-    result='已提交后台队列，可关闭此页面';
+    const sourceLang=$('source').value,targetLang=$('target').value
+    const picked=papers.filter(p=>selected.has(key(p))),force=picked.some(p=>targetState(p)==='translated')
+    if((force||picked.some(manualUnknown))&&!await approve((force?'所选文献中含已有译本，重新翻译会再次收费。旧译本和批注会备份，其他语种保留。':'')+(picked.some(manualUnknown)?'含未识别语言的文献，请先预览确认。':'')+'确认 '+languages[sourceLang]+' → '+languages[targetLang]+'？')){result='已取消，保留原选择';return}
+    const pair=sourceLang!=='en'||targetLang!=='zh'||force||picked.some(manualUnknown)?{sourceLang,targetLang,force}:{}
+    for(let offset=0;offset<refs.length;offset+=500){
+      const batch=refs.slice(offset,offset+500);queue=await api('/translation-queue',{action:'enqueue',papers:batch,...pair})
+      for(const p of batch)selected.delete(key(p))
+      committed+=Array.isArray(queue.enqueued)?queue.enqueued.length:batch.length;message('已提交 '+committed+' / '+refs.length);render()
+    }
+    result='已加入 '+committed+' 篇'+(committed<refs.length?'，跳过 '+(refs.length-committed)+' 篇（已有译本、同语种或已在队列）':'，可关闭此页面')
    }else queue=await api('/translation-queue',body);
   }catch(e){failed=true;result=e.message+'；未成功提交的选择已保留。';}
   finally{await refresh();mutating=false;render();message(result+(syncError?'；'+syncError:''),failed||!!syncError);}
@@ -567,15 +1099,421 @@ const endpointDialog=$('endpoint-dialog');
   if(mutating||!ready||!automationReady)return;mutating=true;render();let result='自动翻译已'+(enabled?'开启':'关闭'),failed=false;
   try{if(refreshing)await refreshing;if(!ready||!automationReady)throw Error('自动翻译状态不可用');automation=await api('/automation',{...(target.scope==='global'?{scope:'global'}:target.collectionId?{collectionId:target.collectionId}:{topic:target.topic}),enabled,...(enabled?{confirmCosts:true}:{})});confirmTopic=null;$('cost-confirm').hidden=true;}catch(e){failed=true;result=e.message;}finally{await refresh();mutating=false;render();message(result+(syncError?'；'+syncError:''),failed||!!syncError);}
  }
+ async function changeRule(body){
+   if(!automationReady||mutating)return
+   mutating=true;updateControls()
+   try{
+     if(refreshing)await refreshing
+     automation=await api('/automation',body);fillLanguages()
+     $('auto-info').textContent=body.action==='languages'?'已保存，仅对后续新增生效。':''
+     message(body.action==='ignore'?'已忽略，可从「已忽略」恢复。':body.action==='restore'?'已恢复待译提示。':'自动翻译方向已保存。')
+   }catch(e){message(e.message,true)}
+   finally{mutating=false;render()}
+ }
+ $('auto-source').onchange=$('auto-target').onchange=()=>{$('auto-info').textContent=$('auto-source').value===$('auto-target').value?'请选择两种不同的语言。':'未保存';updateControls()}
+ $('save-pair').onclick=async()=>{
+   if(automation.watching&&!await approve('将按新方向处理后续新增文献，可能产生 API 费用。已排队的任务保持不变。继续？'))return
+   void changeRule({action:'languages',sourceLang:$('auto-source').value,targetLang:$('auto-target').value,confirmCosts:true})
+ }
+ $('source').onchange=$('target').onchange=()=>{manualPair=true;changeView()}
  function changeView(){if(mutating)return;selected.clear();renderPapers();}
  $('search').oninput=changeView;$('translation-filter').onchange=changeView;
  $('select-visible').onclick=()=>{if(mutating||!ready)return;for(const p of visible().filter(eligible))selected.set(key(p),paperRef(p));renderPapers();};$('clear-selection').onclick=()=>{if(mutating)return;selected.clear();renderPapers();};
  $('enqueue').onclick=()=>action({action:'enqueue'});for(const id of ['pause','resume','clear-finished','retry-failed','clear-failed'])$(id).onclick=()=>action({action:id});$('refresh').onclick=()=>{if(!mutating){$('refresh').textContent='正在刷新';void refresh().finally(()=>{$('refresh').textContent='刷新';});}};
- $('global-automation').onchange=()=>{const enabled=automation.globalEnabled===true;$('global-automation').checked=enabled;if(mutating||!ready||!automationReady)return;if(enabled)void setAutomation({scope:'global'},false);else{confirmTopic=Object.freeze({scope:'global'});$('cost-description').textContent='确认开启全局自动翻译？覆盖现有与未来所有文献库，仅翻译开启后新加入的英文 PDF，将调用翻译 API 并产生费用；历史文献不会回溯。';$('cost-confirm').hidden=false;$('confirm-automation').focus();}};
+ $('global-automation').onchange=()=>{const enabled=automation.globalEnabled===true;$('global-automation').checked=enabled;if(mutating||!ready||!automationReady)return;if(enabled)void setAutomation({scope:'global'},false);else{confirmTopic=Object.freeze({scope:'global'});$('cost-description').textContent='确认开启全局自动翻译？覆盖现有与未来所有文献库，仅翻译开启后新加入且符合已保存语言方向的 PDF，将调用翻译 API 并产生费用；历史文献不会回溯。';$('cost-confirm').hidden=false;$('confirm-automation').focus();}};
  $('confirm-automation').onclick=()=>{if(confirmTopic!==null)void setAutomation(confirmTopic,true);};$('cancel-automation').onclick=()=>{if(mutating)return;confirmTopic=null;$('cost-confirm').hidden=true;};
  updateControls();
+ // Only keep a small window of rendered pages. The virtual document carries
+ // the full scroll height, so distant page jumps never render intervening PDFs.
+ let pdfModule=null,lookState=null;
+ const look=$('quick-look'),canvasArea=$('look-page'),pageField=$('look-input');
+ const lookGap=12,lookWindow=8;
+ function preloadPdf(){
+   if(!pdfModule)pdfModule=import('/paper-reader/vendor/pdf.min.mjs').then(m=>{
+     m.GlobalWorkerOptions.workerSrc='/paper-reader/vendor/pdf.worker.min.mjs';return m;
+   }).catch(e=>{pdfModule=null;throw e;});
+   return pdfModule;
+ }
+ $('papers').addEventListener('pointerenter',()=>{void preloadPdf().catch(()=>{});},{once:true});
+ function activeLook(s){return s===lookState && look.open;}
+ function dropSheet(s,row){
+   s.rows.delete(row.number);
+   row.task?.cancel();row.el.remove();
+   if(row.canvas&&!row.task)row.canvas.width=row.canvas.height=0;
+ }
+ function releaseLook(){
+   const s=lookState;lookState=null;
+   if(s){
+     clearTimeout(s.timeout);cancelAnimationFrame(s.frame);s.resize?.disconnect();
+     for(const row of s.rows.values())dropSheet(s,row);
+     if(s.task)void s.task.destroy().catch(()=>{});
+   }
+   canvasArea.replaceChildren();canvasArea.scrollTop=0;
+   $('look-prev').disabled=$('look-next').disabled=pageField.disabled=true;
+   $('look-info').textContent='';pageField.value='';
+ }
+ function previewError(s,text){
+   if(!activeLook(s))return;
+   releaseLook();canvasArea.textContent=text;
+ }
+ function syncLookPage(s,n,force=false){
+   s.page=n;
+   $('look-prev').disabled=n<=1;$('look-next').disabled=n>=s.total;
+   if(force||!s.editing)pageField.value=String(n);
+ }
+ function pageAt(s,y){
+   let lo=1,hi=s.total;
+   while(lo<hi){const mid=(lo+hi+1)>>1;if(s.offsets[mid]<=y)lo=mid;else hi=mid-1;}
+   return lo;
+ }
+ function placeSheet(s,row){
+   row.el.style.top=s.offsets[row.number]+'px';
+   row.el.style.height=(s.offsets[row.number+1]-s.offsets[row.number]-lookGap)+'px';
+ }
+ function layoutLook(s,from=1){
+   const top=canvasArea.scrollTop,anchor=s.width?pageAt(s,top):1;
+   const within=s.width?(top-s.offsets[anchor])/Math.max(1,s.offsets[anchor+1]-s.offsets[anchor]):0;
+   const width=Math.max(1,Math.min(800,canvasArea.clientWidth-20));
+   if(width!==s.width){
+     from=1;s.width=width;
+     for(const row of s.rows.values())dropSheet(s,row);
+   }
+   for(let n=from;n<=s.total;n++)s.offsets[n+1]=s.offsets[n]+Math.max(40,Math.round(width*(s.ratios.get(n)||s.ratio)))+lookGap;
+   s.box.style.height=(s.offsets[s.total+1]-lookGap)+'px';
+   for(const row of s.rows.values())placeSheet(s,row);
+   canvasArea.scrollTop=s.offsets[anchor]+within*(s.offsets[anchor+1]-s.offsets[anchor]);
+ }
+ function scheduleLook(){
+   const s=lookState;
+   if(!s?.pdf || s.frame || !activeLook(s))return;
+   s.frame=requestAnimationFrame(()=>{s.frame=0;if(activeLook(s))paintLook(s);});
+ }
+ function jumpLook(value){
+   const s=lookState;if(!s?.pdf)return;
+   const number=Number(value);
+   s.editing=false;
+   if(!String(value).trim()||!Number.isSafeInteger(number)){syncLookPage(s,s.page,true);return;}
+   const n=Math.min(s.total,Math.max(1,number));
+   canvasArea.scrollTop=s.offsets[n];
+   s.pin={top:canvasArea.scrollTop,n};
+   syncLookPage(s,n,true);scheduleLook();
+ }
+ function paintLook(s){
+   if(Math.max(1,Math.min(800,canvasArea.clientWidth-20))!==s.width)layoutLook(s);
+   const top=canvasArea.scrollTop,bottom=top+canvasArea.clientHeight;
+   const first=pageAt(s,top),last=pageAt(s,bottom);
+   if(s.pin && Math.abs(s.pin.top-top)>1)s.pin=null;
+   const current=s.pin?.n??(top<=1?1:bottom>=canvasArea.scrollHeight-1?s.total:pageAt(s,top+Math.min(0.3*canvasArea.clientHeight,s.width*s.ratio*0.3)));
+   syncLookPage(s,current);
+   const desired=[current];
+   for(let i=first;i<=last&&desired.length<lookWindow;i++)if(i!==current)desired.push(i);
+   if(last<s.total && desired.length<lookWindow)desired.push(last+1);
+   if(first>1 && desired.length<lookWindow)desired.push(first-1);
+   for(const row of s.rows.values())if(!desired.includes(row.number))dropSheet(s,row);
+   for(const number of desired){
+     let row=s.rows.get(number);
+     if(!row){
+       const el=document.createElement('div');el.className='look-sheet';el.dataset.page=String(number);
+       el.textContent='第 '+number+' 页';
+       row={el,number,state:'waiting'};s.rows.set(number,row);placeSheet(s,row);s.box.append(el);
+     }
+     if(row.state==='waiting'&&s.jobs<(s.painted?2:1))void paintSheet(s,row);
+   }
+ }
+ async function paintSheet(s,row){
+   const valid=()=>activeLook(s)&&s.rows.get(row.number)===row;
+   let page;
+   s.jobs++;row.state='rendering';
+   try{
+     page=await s.pdf.getPage(row.number);
+     if(!valid())return;
+     const unit=page.getViewport({scale:1}),ratio=unit.height/unit.width;
+     if(!Number.isFinite(ratio)||ratio<=0)throw Error('页面尺寸无效');
+     if(Math.abs((s.ratios.get(row.number)||s.ratio)-ratio)>.0001){
+       s.ratios.set(row.number,Math.min(20,ratio));layoutLook(s,row.number);scheduleLook();
+     }
+     if(!valid())return;
+     const width=s.width*Math.min(devicePixelRatio||1,2);
+     const viewport=page.getViewport({scale:Math.min(width/unit.width,2500/unit.height)});
+     const canvas=row.canvas=document.createElement('canvas');
+     canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+     canvas.setAttribute('aria-label','原文第 '+row.number+' 页');
+     row.task=page.render({canvasContext:canvas.getContext('2d'),viewport});
+     await row.task.promise;
+     if(!valid())return;
+     row.el.replaceChildren(canvas);row.state='ready';s.painted=true;
+   }catch{
+     if(!valid())return;
+     row.state='failed';const retry=document.createElement('button');retry.type='button';
+     retry.textContent='第 '+row.number+' 页未加载，点击重试';
+     retry.onclick=()=>{row.state='waiting';row.el.textContent='重新载入…';scheduleLook();};
+     row.el.replaceChildren(retry);
+   }finally{
+     row.task=null;s.jobs--;
+     if(row.state!=='ready'&&row.canvas)row.canvas.width=row.canvas.height=0;
+     if(activeLook(s)&&(!s.rows.has(row.number)||s.rows.get(row.number)===row))page?.cleanup();
+     if(activeLook(s))scheduleLook();
+   }
+ }
+ async function preview(p){
+   releaseLook();
+   const s=lookState={rows:new Map(),ratios:new Map(),width:0,jobs:0,page:1};
+   $('look-title').textContent=$('look-title').title=p.name;
+   canvasArea.textContent='正在载入原文…';look.showModal();canvasArea.focus({preventScroll:true});
+   s.timeout=setTimeout(()=>previewError(s,'载入超时。请关闭预览，再检查原文是否可用。'),25000);
+   try{
+     const lib=await preloadPdf();
+     if(!activeLook(s))return;
+     const ref=p.paperId?{paperId:p.paperId}:{topic:p.topic,name:p.name};
+     s.task=lib.getDocument({url:'/paper-reader/api/pdf?'+new URLSearchParams(ref),disableAutoFetch:true,disableStream:true,rangeChunkSize:131072});
+     const pdf=await s.task.promise;
+     if(!activeLook(s))return;
+     const first=await pdf.getPage(1);
+     if(!activeLook(s))return;
+     clearTimeout(s.timeout);
+     const view=first.getViewport({scale:1});
+     s.ratio=Math.min(20,view.height/view.width)||1.414;
+     s.pdf=pdf;s.total=pdf.numPages;s.offsets=new Float64Array(s.total+2);
+     s.box=document.createElement('div');s.box.id='look-document';
+     canvasArea.replaceChildren(s.box);canvasArea.scrollTop=0;
+     $('look-info').textContent='/ '+s.total;pageField.disabled=false;
+     layoutLook(s);paintLook(s);
+     s.resize=new ResizeObserver(scheduleLook);s.resize.observe(canvasArea);
+   }catch{previewError(s,'预览失败，请检查原文是否可用或已加密。');}
+ }
+ canvasArea.addEventListener('scroll',scheduleLook,{passive:true});
+ $('look-close').onclick=()=>look.close();
+ $('look-prev').onclick=()=>jumpLook(lookState?.page-1);
+ $('look-next').onclick=()=>jumpLook(lookState?.page+1);
+ pageField.onfocus=()=>pageField.select();
+ pageField.oninput=()=>{if(lookState)lookState.editing=true;};
+ pageField.onchange=()=>jumpLook(pageField.value);
+ pageField.onblur=()=>{if(lookState?.pdf)syncLookPage(lookState,lookState.page,true);};
+ look.onclose=()=>{if(!look.open)releaseLook();};
+ look.onkeydown=e=>{
+   if(e.target===pageField){
+     if(e.key==='Enter'){e.preventDefault();jumpLook(pageField.value);canvasArea.focus({preventScroll:true});}
+     return;
+   }
+   if(!lookState?.pdf || e.ctrlKey||e.altKey||e.metaKey)return;
+   if(['PageUp','PageDown','ArrowUp','ArrowDown'].includes(e.key)){
+     e.preventDefault();
+     const step=e.key.startsWith('Page')?Math.max(1,canvasArea.clientHeight-40):45;
+     canvasArea.scrollTop+=e.key.endsWith('Up')?-step:step;
+     return;
+   }
+   if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+     e.preventDefault();jumpLook(e.key==='Home'?1:e.key==='End'?lookState.total:lookState.page+(e.key==='ArrowLeft'?-1:1));
+   }
+ };
+ window.addEventListener('pagehide',releaseLook);
+ let parserLoaded=false,parserWorking=false,parserSavedLocal=null,enrichPolicy=null,pieces=[],stopRepair=false,repairing=false
+ function setParserMode(){
+   const mode=$('parser-mode').value
+   $('parser-local').hidden=mode!=='local';$('parser-cloud').hidden=mode!=='cloud'
+   for(const control of $('parser-panel').querySelectorAll('input,select,button'))control.disabled=!parserLoaded||parserWorking
+   if(mode==='off')$('parse-test').disabled=true
+ }
+ function parserStatus(text,error=false){
+   $('parse-info').textContent=text;$('parse-info').dataset.tone=error?'error':'info'
+ }
+ $('parser-panel').addEventListener('input',()=>parserStatus('尚未保存'))
+ $('parser-panel').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input'))e.preventDefault()})
+ $('parser-mode').onchange=setParserMode
+ settingsSurface.addEventListener('close',()=>{
+   $('parse-key').value=$('cloud-key').value=''
+   parserLoaded=false
+ })
+ async function loadParser(){
+   if(parserLoaded||parserWorking)return
+   parserWorking=true;setParserMode();parserStatus('正在读取设置…')
+   try{
+     const data=await api('/mineru/config')
+     parserSavedLocal=data.local
+     $('parser-mode').value=data.mode;$('parse-url').value=data.local.baseUrl;$('parse-model').value=data.cloud.modelVersion;$('parse-method').value=data.local.parseMethod
+     for(const [id,section] of [['parse-key',data.local],['cloud-key',data.cloud]]){
+       $(id).placeholder=section.hasApiKey?'留空沿用 '+section.apiKeyHint:'';$(id).value=''
+     }
+     parserLoaded=true;parserStatus(data.mode==='off'?'当前使用内置解析':'已保存 · '+(data.mode==='cloud'?'MinerU 云端':'本地 MinerU'))
+   }catch(e){parserStatus('读取失败，请重新点击「PDF 解析」重试。'+e.message,true)}
+   finally{parserWorking=false;setParserMode()}
+ }
+ async function saveParser(save){
+   if(!parserLoaded||parserWorking)return
+   const mode=$('parser-mode').value,body={mode}
+   if(mode==='local'){
+     const baseUrl=normalizedUrl($('parse-url').value),apiKey=$('parse-key').value.trim()
+     let url;try{url=new URL(baseUrl)}catch{}
+     if(!url||!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash){
+       parserStatus('请检查本地 MinerU 地址。',true);return
+     }
+     if(!apiKey&&parserSavedLocal?.hasApiKey&&normalizedUrl(parserSavedLocal.baseUrl)!==baseUrl){
+       parserStatus('已更换地址，请重新输入密钥，避免将原密钥发送给新服务。',true);return
+     }
+     body.local={baseUrl,apiKey,parseMethod:$('parse-method').value}
+   }
+   if(mode==='cloud')body.cloud={apiKey:$('cloud-key').value.trim(),modelVersion:$('parse-model').value}
+   parserWorking=true;setParserMode();parserStatus('正在检查…')
+   try{
+     const result=await api(save?'/mineru/config':'/mineru/test',body)
+     if(save){parserLoaded=false;parserWorking=false;await loadParser()}
+     else parserStatus(result.reachable?'服务可以连接':result.error||'连接失败',!result.reachable)
+   }catch(e){parserStatus(e.message,true)}
+   finally{parserWorking=false;setParserMode()}
+ }
+ $('parse-test').onclick=()=>saveParser(false);$('parse-save').onclick=()=>saveParser(true)
+ const nameFields={firstAuthor:'姓名',year:'年份',originalTitle:'标题'}
+ function renderPieces(){
+   const root=$('e-pieces');root.replaceChildren()
+   function action(el,label,go,hint=label,disabled=false){
+     const b=document.createElement('button');b.type='button';b.textContent=label;b.title=hint;b.setAttribute('aria-label',hint);b.onclick=go;b.disabled=disabled;el.append(b)
+   }
+   function move(a,b){if(a<0||b<0||b>=pieces.length||a===b)return;pieces.splice(b,0,pieces.splice(a,1)[0]);renderPieces()}
+   for(const [i,key] of pieces.entries()){
+     const item=document.createElement('div');item.className='name-piece';item.draggable=true;item.textContent=nameFields[key]
+     item.ondragstart=e=>{e.dataTransfer.setData('text/plain',key);e.dataTransfer.effectAllowed='move'}
+     item.ondragover=e=>e.preventDefault();item.ondrop=e=>{e.preventDefault();move(pieces.indexOf(e.dataTransfer.getData('text/plain')),i)}
+     action(item,'‹',()=>move(i,i-1),'左移'+nameFields[key],i===0)
+     action(item,'›',()=>move(i,i+1),'右移'+nameFields[key],i===pieces.length-1)
+     action(item,'×',()=>{pieces.splice(i,1);renderPieces()},'移除'+nameFields[key],pieces.length===1)
+     root.append(item)
+   }
+   for(const [id,label] of Object.entries(nameFields))if(!pieces.includes(id))action(root,'＋ '+label,()=>{pieces.push(id);renderPieces()})
+   $('e-example').textContent='示例　'+pieces.map(k=>({firstAuthor:'陈明等',year:'2025',originalTitle:'开放数据与研究复现'})[k]).join($('e-separator').value)+'.pdf'
+ }
+ $('e-separator').onchange=renderPieces
+ $('e-name').onchange=()=>{$('e-rename').disabled=!$('e-name').checked}
+ const extraBoxes=[...document.querySelectorAll('.extras input')]
+ async function loadEnrich(reload=false){
+   if(enrichPolicy&&!reload)return
+   $('e-save').disabled=true;$('e-status').textContent='正在读取…'
+   try{
+     const [{automation:a},ep]=await Promise.all([api('/enrichment/automation'),api('/translate/config')])
+     enrichPolicy=a
+     const p=a.preferences||{}
+     $('e-summary').checked=!!a.autoSummary;$('e-name').checked=!!a.autoName;$('e-rename').checked=p.rename??!!a.autoName;$('e-name').onchange()
+     for(const [k,v] of Object.entries({format:'structured',length:'medium',language:'zh',separator:'-'}))$('e-'+k).value=p[k]||v
+     for(const box of extraBoxes)box.checked=p.extras?.includes(box.value)||false
+     pieces=[...(p.fields||Object.keys(nameFields))];renderPieces()
+
+     $('enrich-endpoint').textContent=(ep.hasApiKey?'当前模型 '+ep.model+' · '+new URL(ep.baseUrl).host:'请先在翻译服务配置端点')+'。仅自动处理新导入的文献，可能产生 API 费用。'
+     $('e-status').textContent='';$('e-save').disabled=false
+   }catch(e){$('e-status').textContent=e.message}
+ }
+ $('e-reload').onclick=()=>loadEnrich(true)
+ $('e-save').onclick=async()=>{
+   const autoSummary=$('e-summary').checked,autoName=$('e-name').checked
+   const preferences={fields:pieces.slice(),extras:extraBoxes.filter(box=>box.checked).map(box=>box.value),rename:$('e-rename').checked}
+   for(const k of ['format','length','language','separator'])preferences[k]=$('e-'+k).value
+   if((autoSummary&&!enrichPolicy.autoSummary||autoName&&!enrichPolicy.autoName||autoName&&preferences.rename&&enrichPolicy.preferences?.rename===false)&&
+     !await approve('自动处理会向当前端点发送新增文献的文本，可能产生费用。'+(autoName&&preferences.rename?'核实书目后会自动修改文件名。':'')+'确认保存？'))return
+   $('e-save').disabled=true
+   try{
+     const result=await api('/enrichment/automation',{revision:enrichPolicy.revision,autoName,autoSummary,preferences,confirmCosts:true})
+     enrichPolicy=result.automation;$('e-status').textContent='已保存，后续任务使用新设置'
+   }catch(e){$('e-status').textContent=e.message}
+   finally{$('e-save').disabled=false}
+ }
+ const logE=t=>$('e-result').textContent=t
+ $('e-scope').onchange=()=>{$('e-list').hidden=$('e-footer').hidden=true;logE('')}
+ $('e-repair').onclick=async()=>{
+   if(repairing)return
+   const list=$('e-list');list.replaceChildren();$('e-scope').onchange();$('e-repair').disabled=true;logE('正在检查，尚未调用模型…')
+   try{
+     const {papers}=await api('/enrichment/missing')
+     for(const row of papers){
+       if($('e-scope').value==='failed'&&!['request-unknown','failed','needs-review'].includes(row.status))continue
+       const item=document.createElement('label'),check=document.createElement('input')
+       check.type='checkbox';check.value=row.paperId;check.dataset.features=row.features.join(',')
+       item.append(check,document.createTextNode(row.topic+' / '+row.name+' · 缺'+row.features.map(k=>k==='name'?'书目':'摘要').join('、')+(row.status==='request-unknown'?' · 结果未知':'')))
+       list.append(item)
+     }
+     list.hidden=$('e-footer').hidden=!list.childElementCount;logE(list.childElementCount?'找到 '+list.childElementCount+' 篇，请勾选需要补齐的文献。':'当前范围没有需要补齐的文献。')
+   }catch(e){logE(e.message)}finally{$('e-repair').disabled=false}
+ }
+ $('e-all').onclick=()=>{const all=[...$('e-list').querySelectorAll('input:not(:disabled)')],next=all.some(c=>!c.checked);for(const c of all)c.checked=next}
+ $('e-stop').onclick=()=>{stopRepair=true;logE('当前文献结束后停止')}
+ $('e-start').onclick=async()=>{
+   if(repairing)return
+   const rows=[...$('e-list').querySelectorAll('input:checked:not(:disabled)')]
+   if(!rows.length)return logE('请勾选文献')
+   if(!await approve('确认向当前模型发送 '+rows.length+' 篇文献的文本并接受费用？按顺序处理，不重命名。关闭面板会停止后续文献。'))return
+   repairing=true;stopRepair=false;$('e-stop').hidden=false
+   const controls=['e-scope','e-start','e-all','e-repair','e-save']
+   for(const id of controls)$(id).disabled=true
+   let count=0,review=0,error=''
+   try{
+     for(const input of rows){
+       if(stopRepair)break
+       logE('正在处理 '+(count+1)+' / '+rows.length+' 篇')
+       const {job}=await api('/enrichment/fill',{paperId:input.value,features:input.dataset.features.split(','),operationId:crypto.randomUUID(),confirmCosts:true})
+       if(!['done','skipped','needs-review'].includes(job.status))throw Error(job.reason||'请求未完成，请核对后再试')
+       input.checked=false;input.disabled=true;count++
+       if(job.status==='needs-review')review++
+       input.parentElement.append(document.createTextNode(job.status==='needs-review'?' · 请核对':' · 已处理'))
+     }
+   }catch(e){error='已暂停，'+e.message}
+   finally{
+     repairing=false;$('e-stop').hidden=true
+     for(const id of controls)$(id).disabled=false
+     logE('已处理 '+count+' / '+rows.length+' 篇，待核对 '+review+' 篇。'+error)
+   }
+ }
+ const winApi='/window-setup',hasWindow=new URLSearchParams(location.search).get('windowReady')==='1'
+ let winBusy=false,winTimer
+ function renderWindow(info){
+   const state=info.state,ready=state==='ready',active=state==='active',creating=state==='running',supported=state!=='unsupported'
+   $('w-title').textContent=active||hasWindow?'已启用系统独立窗口':ready?'窗口版已就绪':creating?'正在创建窗口版…':supported?'创建单独副本 · 推荐':'当前可用专注阅读'
+   $('w-note').textContent=active?'右击文献，选择「在独立窗口打开」。移除副本前，先确认原版可以启动。':
+     ready?(info.reused?'已找到匹配的窗口版。':'副本已校验。')+'从「应用 → 退出」完全退出 DSH，再'+(info.shortcut?'双击桌面的 DSH Paper Workbench '+info.version:'使用下方路径启动窗口版')+'。':
+     creating?'正在复制和校验，请保持客户端运行。可以关闭设置面板。':
+     !supported?'当前环境不能生成窗口版，请使用兼容的 Windows x64 原版客户端。':
+     hasWindow?'当前使用带窗口支持的客户端。要回到原版，请展开下方高级选项。':
+     '在所选位置自动新建文件夹，保留原版安装、配置和快捷方式。'
+   $('w-choices').hidden=!supported||active||hasWindow||creating||ready
+   $('w-advanced').hidden=!supported||active||creating
+   $('w-done').hidden=!active&&!ready
+   $('w-path').value=info.path||''
+   $('w-root').value=info.parent||''
+   $('w-reset').hidden=!info.custom
+   $('w-status').textContent=info.message||(ready&&info.shortcut===false?'未创建快捷方式，请用上方路径启动。':'')
+   clearTimeout(winTimer)
+   if(creating)winTimer=setTimeout(checkWindow,1100)
+ }
+ async function checkWindow(){
+   if(winBusy)return
+   try{renderWindow(await api(winApi))}
+   catch(e){$('w-note').textContent='读取窗口状态失败，请重新打开此设置。'+e.message}
+ }
+ async function windowAction(op){
+   if(winBusy)return
+   winBusy=true
+   const buttons=$('w-setup').querySelectorAll('button')
+   for(const button of buttons)button.disabled=true
+   const log=$(['inspect','install','restore'].includes(op)?'w-report':'w-status')
+   try{
+     const confirm={create:'将在 '+$('w-root').value+' 下创建并校验非官方窗口版副本。'+($('w-link').checked?'会为该副本创建桌面快捷方式。':'')+'原版不变，继续吗？',
+       install:'将在独立维护窗口核对原版位置。再次确认并手动退出 DSH 后，才会备份并替换原版应用归档。继续吗？',
+       restore:'将打开还原窗口。请保存工作并退出 DSH，确认后恢复与该版本匹配的备份。继续吗？'}
+     if(confirm[op]&&!await approve(confirm[op]))return
+     log.textContent=op==='choose'?'请在系统窗口选择存放位置…':'正在检查…'
+     const reply=await api(winApi,{op,...(confirm[op]?{confirmed:true}:{}),...(op==='create'?{shortcut:$('w-link').checked}:{})})
+     if(log.id==='w-status'){renderWindow(reply);return}
+     if(op==='inspect'){
+       $('w-install').hidden=reply.state!=='original'
+       $('w-restore').hidden=reply.state!=='installed'
+       log.textContent=[reply.message,reply.desktop,reply.backupPath&&'备份位置　'+reply.backupPath,reply.restoreCmd&&'还原工具　'+reply.restoreCmd].filter(Boolean).join('\n')
+     }else log.textContent='请在维护窗口核对提示，再从「应用 → 退出」关闭 DSH。请勿直接结束进程。'
+   }catch(e){log.textContent=e.message||'操作失败，请重新检查'}
+   finally{winBusy=false;for(const button of buttons)button.disabled=false}
+ }
+ for(const op of ['choose','reset','create','folder','inspect','install','restore'])$('w-'+op).onclick=()=>windowAction(op)
+ $('w-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('w-path').value);$('w-status').textContent='已复制启动路径'}catch{$('w-path').select();$('w-status').textContent='请按 Ctrl+C 复制路径'}}
+ $('w-jump').onclick=()=>openUnifiedSettings('window')
+ $('opt-open').addEventListener('change',()=>{if($('opt-open').value==='popup'&&!hasWindow)openUnifiedSettings('window')})
+ if(hasWindow)$('w-jump').textContent='独立窗口已启用 · 查看与还原'
  const requested=new URLSearchParams(location.search).get('settings');
- if(['data','translation','reading'].includes(requested))openUnifiedSettings(requested,{embed:true});
+ if(['data','translation','reading','parser','enrichment','zotero','context','window'].includes(requested))openUnifiedSettings(requested,{embed:true});
  else void refresh();
  const timer=setInterval(()=>{if(!mutating && !syncError && !document.hidden && !settingsSurface.open && !endpointDialog.open)void refresh(false);},3000);
  window.addEventListener('pagehide',()=>{clearInterval(timer);clearTimeout(refreshTimer);},{once:true});

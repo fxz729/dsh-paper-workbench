@@ -3,6 +3,7 @@ import { lstat, realpath, open, readFile, writeFile, rename, unlink } from 'node
 import { join, resolve, dirname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolvePdfPath, validateLegacySegment, validateLegacySegments, foldName } from './collection-paths.js';
+import { languagePair, languageCode } from './translation-languages.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const signaturePattern = /^[a-f0-9]{64}$/;
 const migrationReason = '旧监听引用存在歧义或已失效，已关闭对应规则并保留原记录，请按文献库 ID 手动确认';
@@ -22,6 +23,7 @@ export class LibraryAutomation {
         this.intervalMs = Math.max(10, intervalMs); this.stableMs = Math.max(0, stableMs);
         this.state = catalog ? { version: 2, rules: [], records: [], legacyReview: [] } : { version: 1, enabledTopics: [], records: [] };
         this.disabledCollections = new Set();
+        this.ignorePending = new Set();
         this.globalDisabled = false;
         this.samples = new Map(); this.disabledTopics = new Set(); this.tail = Promise.resolve(); this.timer = null;
         this.stopped = false; this.initialized = false; this.error = null; this.corrupt = false;
@@ -80,7 +82,9 @@ export class LibraryAutomation {
             if (!g || typeof g !== 'object' || Array.isArray(g) || Object.keys(g).some(k=>!['enabled','epoch'].includes(k)) || typeof g.enabled !== 'boolean' || !Number.isSafeInteger(g.epoch) || g.epoch < 0 || (g.enabled && g.epoch === 0) || (g.epoch > 0 && rules.some(r=>r.epoch===g.epoch))) throw new Error('Invalid global rule');
             global = {enabled:g.enabled,epoch:g.epoch};
         }
-        return { version:2, rules, records, legacyReview, ...(global ? {global} : {}), ...(dismissedLegacy ? {dismissedLegacy} : {}), ...(saved.legacyEvidence ? { legacyEvidence:saved.legacyEvidence } : {}) };
+        const ignoredPaperIds = saved.ignoredPaperIds ?? [];
+        if (!Array.isArray(ignoredPaperIds) || ignoredPaperIds.length > 100000 || ignoredPaperIds.some(id=>typeof id!=='string'||!UUID.test(id))) throw new Error('Invalid exclusions');
+        return { version:2, rules, records, legacyReview, ...languagePair(saved), ignoredPaperIds:[...new Set(ignoredPaperIds.map(id=>id.toLowerCase()))], ...(global ? {global} : {}), ...(dismissedLegacy ? {dismissedLegacy} : {}), ...(saved.legacyEvidence ? { legacyEvidence:saved.legacyEvidence } : {}) };
     }
     migrateLegacy(legacy) {
         const state = { version:2, rules:[], records:[], legacyReview:[], legacyEvidence:legacy };
@@ -124,7 +128,8 @@ export class LibraryAutomation {
     ruleFor(ref) { return this.getRules().find(r => r.collectionId === ref.collectionId && r.enabled); }
     samePaper(record, ref) { return this.catalog ? record.paperId === ref.paperId : record.topic === ref.topic && record.name === ref.name; }
     recordFor(ref, signature, status) { return { topic:ref.topic, name:ref.name, signature, status, ...(this.catalog ? {paperId:ref.paperId, collectionId:ref.collectionId} : {}) }; }
-    ruleEnabled(ref) { return this.catalog ? !!this.ruleFor(ref) : this.state.enabledTopics.includes(ref.topic) && !this.disabledTopics.has(ref.topic); }
+    ignored(id) { return this.ignorePending.has(id) || Boolean(this.state.ignoredPaperIds?.includes(id)); }
+    ruleEnabled(ref) { return this.catalog ? !this.ignored(ref.paperId) && !!this.ruleFor(ref) : this.state.enabledTopics.includes(ref.topic) && !this.disabledTopics.has(ref.topic); }
     observation(ref, signature) {
         try { return this.discovery.getEligibility({paperId:ref.paperId, sourceSignature:signature}); } catch { return null; }
     }
@@ -183,6 +188,54 @@ export class LibraryAutomation {
                 return this.snapshot();
             });
         });
+    }
+    async setLanguages(request) {
+        const pair = languagePair(request);
+        return this.exclusive(async () => {
+            if (!this.catalog || !this.initialized || this.stopped || this.corrupt) throw new Error('自动监听当前不可用');
+            const previous = languagePair(this.state);
+            if (previous.sourceLang === pair.sourceLang && previous.targetLang === pair.targetLang) return this.snapshot();
+            return this.discovery.withPolicyFence(async () => {
+                // Existing discovery observations never acquire new cost authority.
+                if (this.state.global?.enabled) this.state.global.epoch = this.nextRuleEpoch();
+                for (const rule of this.state.rules) if (rule.enabled) rule.epoch = this.nextRuleEpoch();
+                Object.assign(this.state,pair);
+                this.samples.clear();
+                await this.persist();
+                return this.snapshot();
+            });
+        });
+    }
+    async setIgnored(paperIds, ignore) {
+        if (!this.catalog || !Array.isArray(paperIds) || !paperIds.length || paperIds.length>500 || paperIds.some(id=>typeof id!=='string'||!UUID.test(id))) throw new Error('请选择 1 至 500 篇有效文献');
+        const ids = new Set(paperIds.map(id=>id.toLowerCase()));
+        if (ignore) for (const id of ids) this.ignorePending.add(id);
+        try {
+            return await this.exclusive(async () => {
+                if (!this.initialized || this.stopped || this.corrupt) throw new Error('自动监听当前不可用');
+                const next = new Set(this.state.ignoredPaperIds || []);
+                const catalog = this.catalog.snapshot();
+                const baseline = [];
+                for (const id of ids) {
+                    if (ignore && catalog.papers[id]?.status !== 'active') throw new Error('文献已移除，请刷新后重试');
+                    // Restoring a reminder is not permission to charge for a
+                    // paper first seen while the automatic scanner ignored it.
+                    if (!ignore && next.has(id) && catalog.papers[id]?.status==='active' && this.ruleFor(catalog.papers[id])) {
+                        const item=await this.safeRef({paperId:id});
+                        const signature=item && await this.fingerprint(item);
+                        if (!signature) throw new Error('文献正在变化，请稍后恢复');
+                        if (!this.state.records.some(r=>r.paperId===id&&r.signature===signature))
+                            baseline.push(this.recordFor(item.ref,signature,'baseline'));
+                    }
+                    if (ignore) next.add(id); else next.delete(id);
+                }
+                if (next.size > 100000) throw new Error('已忽略文献数量达到上限');
+                this.state.records.push(...baseline);
+                this.state.ignoredPaperIds = [...next];
+                await this.persist();
+                return this.snapshot();
+            });
+        } finally { for (const id of ids) this.ignorePending.delete(id); }
     }
     async dismissLegacy(args = {}) {
         if (!this.catalog || !args || typeof args!=='object' || Array.isArray(args) || Object.keys(args).some(k=>k!=='id') || (args.id!==undefined && (typeof args.id!=='string'||!signaturePattern.test(args.id)))) throw new Error('历史提示标识无效');
@@ -284,13 +337,13 @@ export class LibraryAutomation {
             const enabledTopics = this.getRules().filter(r=>r.enabled).map(r=>collections[r.collectionId].segments.join('/'));
             const collectionEnabledTopics = this.state.rules.filter(r=>r.enabled && collections[r.collectionId] && collections[r.collectionId].status!=='trashed').map(r=>collections[r.collectionId].segments.join('/'));
             const globalEnabled = this.getGlobalRule().enabled;
-            const pending = this.state.records.filter(r=>!quiet.has(r.status)).map(r=>{
+            const pending = this.state.records.filter(r=>!quiet.has(r.status)&&!this.state.ignoredPaperIds?.includes(r.paperId)).map(r=>{
                 let current = r; try { current = this.catalog.resolvePaper({paperId:r.paperId}); } catch { /* retain historical display evidence */ }
                 return {paperId:r.paperId,collectionId:r.collectionId,sourceSignature:r.signature,topic:current.topic,name:current.name,state:r.status==='intent'?'unknown':r.status,reason:reasons[r.status]||reasons.unknown};
             });
             const dismissed = new Set(this.state.dismissedLegacy ?? []);
             pending.push(...this.state.legacyReview.filter(r=>!dismissed.has(legacyId(r))).map(r=>({kind:'legacy',id:legacyId(r),topic:r.topic,name:r.name||'(专题)',state:'unknown',reason:migrationReason})));
-            return {enabledTopics,collectionEnabledTopics,globalEnabled,pending,watching:Boolean(this.timer)&&!this.stopped&&!this.corrupt&&(globalEnabled||enabledTopics.length>0),...(this.error?{error:this.error}:{})};
+            return {enabledTopics,collectionEnabledTopics,globalEnabled,pending,...languagePair(this.state),ignoredPaperIds:[...(this.state.ignoredPaperIds||[])],watching:Boolean(this.timer)&&!this.stopped&&!this.corrupt&&(globalEnabled||enabledTopics.length>0),...(this.error?{error:this.error}:{})};
         }
         return { enabledTopics: [...this.state.enabledTopics], pending: this.state.records.filter(r => !quiet.has(r.status)).map(r => ({ topic:r.topic, name:r.name, state:r.status === 'intent' ? 'unknown' : r.status, reason:reasons[r.status] || reasons.unknown })), watching: Boolean(this.timer) && !this.stopped && !this.corrupt && this.state.enabledTopics.length > 0, ...(this.error ? { error:this.error } : {}) };
     }
@@ -311,6 +364,8 @@ export class LibraryAutomation {
                 for (const item of await this.refs()) {
                     if (this.stopped) break;
                     const { ref } = item;
+                    const pair = languagePair(this.state);
+                    if (this.ignored(ref.paperId)) continue;
                     const pending = this.state.records.filter(r => this.samePaper(r,ref) && !quiet.has(r.status));
                     if (!pending.length && !this.ruleEnabled(ref)) continue;
                     const key = this.catalog ? ref.paperId : JSON.stringify([ref.topic,ref.name]); seen.add(key);
@@ -323,7 +378,7 @@ export class LibraryAutomation {
                     if (pending.length) {
                         // A manual repair may resolve pending locally. Never classify or enqueue this path.
                         let repaired;
-                        try { repaired = await this.inspect(ref); } catch { repaired = {state:'unknown'}; }
+                        try { repaired = await this.inspect(ref, pair); } catch { repaired = {state:'unknown'}; }
                         if (this.stopped) break;
                         if (repaired?.state === 'translated') {
                             const current = await this.safeRef(ref);
@@ -347,7 +402,7 @@ export class LibraryAutomation {
                     }
                     const record = this.recordFor(ref,signature,'unknown');
                     let health;
-                    try { health = await this.inspect(ref); } catch { health = {state:'unknown'}; }
+                    try { health = await this.inspect(ref, pair); } catch { health = {state:'unknown'}; }
                     if (this.stopped || !this.ruleEnabled(ref)) break;
                     if (health?.state === 'translated') {
                         record.status = this.state.records.some(r=>this.samePaper(r,ref) && r.signature!==signature) ? 'stale' : 'skipped';
@@ -356,12 +411,13 @@ export class LibraryAutomation {
                         let language;
                         try { language = await this.language(ref); } catch { language = 'unknown'; }
                         if (this.stopped || !this.ruleEnabled(ref)) break;
-                        if (language === 'other') record.status = 'other';
-                        else if (language === 'english') {
+                        const sourceLang = languageCode(language);
+                        if (language === 'other' || (sourceLang !== 'unknown' && (sourceLang === pair.targetLang || pair.sourceLang !== 'auto' && sourceLang !== pair.sourceLang))) record.status = 'other';
+                        else if (sourceLang !== 'unknown') {
                             // Revalidate after parsing and immediately before handing authority to host.
                             const fresh = await this.safeRef(ref);
                             if (!fresh || fresh.stat !== item.stat) continue;
-                            try { health = await this.inspect(ref); } catch { health = {state:'unknown'}; }
+                            try { health = await this.inspect(ref, pair); } catch { health = {state:'unknown'}; }
                             if (this.stopped || !this.ruleEnabled(ref)) break;
                             if (health?.state === 'missing') {
                                 const unchanged = async () => {
@@ -379,7 +435,7 @@ export class LibraryAutomation {
                                 const authorize = () => this.authorized(ref,signature,epoch);
                                 if (!authorize()) break;
                                 try {
-                                    const receipt = await this.enqueue([{...ref,sourceSignature:signature}], {authorize});
+                                    const receipt = await this.enqueue([{...ref,sourceSignature:signature}], {authorize, sourceLang, targetLang:pair.targetLang});
                                     const matches = r => this.catalog ? r?.paperId === ref.paperId && r?.sourceSignature === signature : r?.topic === ref.topic && r?.name === ref.name;
                                     if (Array.isArray(receipt?.enqueued) && receipt.enqueued.some(matches)) record.status = 'enqueued';
                                     else {

@@ -33,6 +33,31 @@ async function fixture(t, options={}) {
  return {root,catalog,discovery,events,enqueues,eligibility,collection,addPaper,sample,get auto(){return automation;},setHealth:fn=>healthHook=fn,setLanguage:fn=>languageHook=fn,setEnqueue:fn=>enqueueHook=fn,setFence:fn=>fenceHook=fn,setScan:fn=>scanHook=fn,
  async restart(){await automation.stop();automation=new LibraryAutomation(callbacks);await automation.initialize();return automation;}};
 }
+test('language rules survive restarts and only authorize newly observed eligible sources',async t=>{
+ const f=await fixture(t),c=f.collection('Root'),seen=[];
+ await f.auto.setGlobal(true);
+ await f.addPaper(c.collectionId,'BeforeChange');
+ await f.auto.setLanguages({sourceLang:'auto',targetLang:'ja'});
+ f.setLanguage(async ref=>({Same:'japanese',Uncertain:'unknown',Chinese:'chinese',Blocked:'english'})[ref.name]||'english');
+ f.setEnqueue(async(refs,options)=>{seen.push([refs[0].name,options.sourceLang,options.targetLang]);return {enqueued:refs};});
+ await f.addPaper(c.collectionId,'Same');await f.addPaper(c.collectionId,'Uncertain');await f.addPaper(c.collectionId,'Chinese');
+ const ignored=await f.addPaper(c.collectionId,'Blocked');
+ await f.auto.setIgnored([ignored.paperId],true);
+ await f.restart();
+ assert.deepEqual(f.auto.snapshot().ignoredPaperIds,[ignored.paperId]);
+ assert.equal(f.auto.snapshot().sourceLang,'auto');
+ assert.equal(f.auto.snapshot().targetLang,'ja');
+ await f.sample();
+ assert.deepEqual(seen,[['Chinese','zh','ja']]);
+ assert.ok(f.auto.snapshot().pending.some(r=>r.name==='Uncertain'));
+ await f.auto.setIgnored([ignored.paperId],false);
+ await f.sample();
+ assert.equal(seen.length,1,'restoring a reminder must not start paid translation');
+ await f.auto.setLanguages({sourceLang:'zh',targetLang:'en'});
+ await f.addPaper(c.collectionId,'English');
+ await f.sample();
+ assert.equal(seen.length,1);
+});
 test('constructor publishes exact CID rules and discovery runs with every translation rule off',async t=>{const f=await fixture(t);assert.equal(typeof f.auto.getRules,'function');assert.equal(typeof f.auto.setCollection,'function');assert.deepEqual(f.auto.getRules(),[]);await f.auto.scan();assert.ok(f.events.includes('discovery'));assert.equal(f.enqueues.length,0);});
 test('nested canonical refs retain PID/CID and an exact enabled collection admits a qualified source once',async t=>{const f=await fixture(t),c=f.collection('Root/Child');await f.auto.setCollection(c.collectionId,true);const p=await f.addPaper(c.collectionId,'New');await f.sample();assert.equal(f.enqueues.length,1);assert.equal(f.enqueues[0].refs[0].paperId,p.paperId);assert.equal(f.enqueues[0].refs[0].collectionId,c.collectionId);assert.equal(f.enqueues[0].refs[0].sourceSignature,p.sourceSignature);assert.equal(f.enqueues[0].refs[0].topic,'Root/Child');await f.sample();assert.equal(f.enqueues.length,1);});
 test('parent CID authorization does not enable child or future descendant translation',async t=>{const f=await fixture(t),root=f.collection('Root'),child=f.collection('Root/Child');await f.auto.setCollection(root.collectionId,true);await f.addPaper(child.collectionId,'ChildNew');await f.sample();assert.equal(f.enqueues.length,0);assert.equal(f.auto.getRules().some(r=>r.collectionId===child.collectionId&&r.enabled),false);});

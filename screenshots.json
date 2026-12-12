@@ -1,11 +1,10 @@
 [
   "docs/images/reading.png",
+  "docs/images/context-settings.png",
   "docs/images/library.png",
-  "docs/images/experts.png",
-  "docs/images/outline.png",
-  "docs/images/excerpts.png",
   "docs/images/translation.png",
   "docs/images/zotero.png",
-  "docs/images/preferences.png",
-  "docs/images/clean-reader.png"
+  "docs/images/zotero-merge.png",
+  "docs/images/enrichment.png",
+  "docs/images/excerpts.png"
 ]

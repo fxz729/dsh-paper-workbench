@@ -1,4 +1,14 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
-test('first mount does not mark an untouched empty SDK page as a user edit',()=>{const line=source.split('\n').find(l=>l.startsWith('function capture(item)'));assert.ok(line);let writes=0;const snapshot={store:{'page:page':{typeName:'page'}},schema:{}},item={session:{loaded:true,setPage:()=>writes++},editor:{store:{}},geometry:{page:1,width:600,height:800,rotation:0},failed:false,touched:false,lastSnapshot:JSON.stringify(snapshot)};vm.runInNewContext(line+';capture(item);',{getSnapshot:()=>({document:snapshot}),JSON,item,vectorDocument:x=>x});assert.equal(writes,0);});
-const source=fs.readFileSync(new URL('../src/ink/ink-overlay.jsx',import.meta.url),'utf8');
-test('unresolved recovery candidate survives unrelated capture updates',()=>{const line=source.split('\n').find(l=>l.startsWith('function remember(s)'));assert.ok(line);const old='original unsaved ink';const cache=new Map([['key',old]]),s={dirty:true,recoveryCandidate:{document:{pages:{1:'old ink'}}},ref:{},recovery:()=>({document:{pages:{}}})};const context={localStorage:{setItem:(k,v)=>cache.set(k,v)},JSON,recoveryKey:()=> 'key',bridge:{toast:()=>{}},s};vm.runInNewContext(line+';remember(s);',context);assert.equal(cache.get('key'),old,'loading/capturing a default blank page must not overwrite the recovery draft');});
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const html=readFileSync(new URL('../reader/index.html',import.meta.url),'utf8')
+const editor=readFileSync(new URL('../reader/vendor/reader-ux.js',import.meta.url),'utf8')
+test('native annotations load without a licensed canvas or a legacy ink writer',()=>{
+ assert.ok(html.includes('/vendor/annotation-guard.js'))
+ assert.doesNotMatch(html,/ink-overlay|tldraw/)
+ assert.doesNotMatch(editor,/ink-license|dpr\.ink\.recovery|\/api\/ink\b/)
+})
+test('retired resources are excluded from the dependency graph',()=>{
+ const lock=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url),'utf8'))
+ assert.ok(!Object.keys(lock.packages).some(name=>name.includes('tldraw')))
+})

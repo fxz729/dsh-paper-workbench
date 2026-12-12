@@ -3,7 +3,9 @@ import {createHash,randomUUID} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {lstat,readFile,writeFile,rename,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
-import {connect,detected,portOf,itemKey,openZotero,ensure,ZoteroError,describe} from './zotero-local.js';
+import {setTimeout as delay} from 'node:timers/promises';
+import {connect,detected,portOf,itemKey,openZotero,ensure,ZoteroError,describe,startZotero,canStart} from './zotero-local.js';
+import {syncConfig,rememberMatches,compareFields,buildChanges} from './zotero-sync.js';
 import {validatePaperStem,foldName} from './collection-paths.js';
 
 const now=()=>new Date().toISOString();
@@ -47,10 +49,11 @@ function paperName(title,key,used){
   validatePaperStem(base);return base;
 }
 function paperMetadata(row){
-  const bibliography={originalTitle:row.title};
+  const bibliography={};
+  if(row.title!==row.key&&!row.oversized?.includes('title'))bibliography.originalTitle=row.title;
   if(row.year)bibliography.year=row.year;
-  if(row.authors.length){bibliography.firstAuthor=row.authors[0];bibliography.hasMoreAuthors=row.authors.length>1;}
-  return {bibliography,...(row.abstract?{summaryText:row.abstract}:{})};
+  if(row.authors.length&&!row.oversized?.includes('author')){bibliography.firstAuthor=row.authors[0];bibliography.hasMoreAuthors=row.authors.length>1;}
+  return {bibliography,...(row.abstract&&!row.oversized?.includes('abstract')?{summaryText:row.abstract}:{})};
 }
 function fromLocal(entity,metadata){
   const b=metadata.bibliography||{};
@@ -61,25 +64,48 @@ function compact(row){const {files,notes,...record}=row;return record;}
 const sameTarget=(a,b)=>a.id===b.id&&a.name===b.name&&a.writable&&b.writable;
 const label=l=>l?.pending?'待核对':l?.problem?'需检查':l?.attachment?'已关联 PDF':'仅书目';
 const summarize=l=>l?{key:l.key,attachment:l.attachment,title:l.record?.title,year:l.record?.year,doi:l.record?.doi,authors:l.record?.authors,
-  checked:l.checked,status:label(l),problem:l.problem,pending:!!l.pending}:null;
+  checked:l.checked,status:label(l),problem:l.problem,pending:!!l.pending,differences:l.differences||0}:null;
 
-export function createZoteroBridge({owner,blocked=()=>false,transport,launch=openZotero}){
-  let running=false,stopped=false,drained=Promise.resolve(),autoOffset=0;
-  const plans=new Map();
+export function createZoteroBridge({owner,blocked=()=>false,transport,launch=openZotero,start=startZotero,wait=delay}){
+  let running=false,stopped=false,drained=Promise.resolve(),autoOffset=0,grant;
+  const plans=new Map(),authorization=new AbortController();
+  async function connection(port,expected,wake){
+    const probe=()=>connect(port||'',expected,transport);
+    try{return await probe();}
+    catch(e){if(!wake||!e.refused)throw e;}
+    ensure(!port||port===(await detected()).port,'自定义端口与默认资料库不同，请手动启动对应的 Zotero 实例。');
+    await start();
+    for(let i=0;i<16&&!stopped;i++){
+      await wait(750);
+      try{return await probe();}
+      catch(e){if(!e.refused)throw e;}
+    }
+    throw new ZoteroError('Zotero 尚未就绪，请完成桌面版启动后再次测试连接');
+  }
   async function execute(input){
     const {runtime,dir}=owner(),path=join(dir,'.dpr-zotero.json');
     await runtime.ready;
     const state=await stateAt(path),catalog=runtime.catalog,service=runtime.service;
     const save=()=>store(path,state);
     const paperId=input.paperId;
-    const links=state.links;
+    const links=state.links,config=syncConfig(state.sync);
     const active=()=>catalog.listPapers();
+    const scope=()=>{
+      const {collectionId,recursive}=config;
+      if(!collectionId)return null;
+      if(!catalog.listCollections().some(c=>c.collectionId===collectionId))return new Set();
+      return new Set(catalog.listPapers({collectionId,recursive}).map(p=>p.paperId));
+    };
     const personal=key=>Object.entries(links).find(([,l])=>l.server===state.server&&(l.key===key||l.attachment===key));
-    const material=()=>({
-      settings:{port:state.port,auto:state.auto,server:state.server,lastSync:state.lastSync},
+    const material=()=>{
+      const included=scope();
+      return {
+      settings:{port:state.port,auto:state.auto,server:state.server,lastSync:state.lastSync,sync:config,canStart},
       collections:catalog.listCollections().map(c=>({id:c.collectionId,name:c.segments.join(' / ')})),
-      papers:active().map(p=>({id:p.paperId,name:p.name,topic:p.segments.join(' / '),link:summarize(links[p.paperId])})),
-    });
+      papers:active().map(p=>({id:p.paperId,name:p.name,topic:p.segments.join(' / '),link:summarize(links[p.paperId]),
+        inScope:(!included||included.has(p.paperId))&&(!links[p.paperId]||links[p.paperId].server===state.server)})),
+      };
+    };
     const usePlan=kind=>{
       const plan=plans.get(input.plan);plans.delete(input.plan);
       ensure(plan&&plan.dir===dir&&plan.kind===kind&&plan.until>Date.now()&&plan.server===state.server&&input.confirm===true,'预览已过期，请重新核对');
@@ -89,27 +115,36 @@ export function createZoteroBridge({owner,blocked=()=>false,transport,launch=ope
       for(const [k,v] of plans)if(v.until<Date.now())plans.delete(k);
       if(plans.size>=40)plans.delete(plans.keys().next().value);
       const plan=randomUUID();
-      plans.set(plan,{...details,dir,server:state.server,kind,until:Date.now()+180000});
+      plans.set(plan,{...details,dir,server:state.server,kind,until:Date.now()+(kind==='merge'?900000:180000)});
       return {plan,...summary};
     }
     if(input.op==='local')return {...material(),detected:await detected()};
     if(input.op==='disableAuto'){state.auto=false;await save();return {ok:true};}
-    if(input.op==='auto'&&(!state.auto||!state.server||!Object.keys(links).length))return {};
+    if(input.op==='auto'&&(!state.auto||!state.server||!Object.keys(links).length||
+      Date.now()-Date.parse(state.lastAuto)<config.interval*60000-10000))return {};
     if(input.op==='unlink'){
       ensure(input.confirm===true&&links[paperId]&&Object.hasOwn(links,paperId),'请确认需要解除的关联');
-      delete links[paperId];await save();return {ok:true};
+      delete links[paperId];await save();plans.clear();return {ok:true};
     }
     if(input.op==='cache'){
       ensure(Object.hasOwn(links,paperId),'尚未关联 Zotero');
       return {record:links[paperId].record};
     }
-    if(input.op==='probe'||input.op==='settings'){
-      const port=portOf(input.address),api=await connect(port||'',null,transport);
+    if(input.op==='probe'||input.op==='settings'||input.op==='start'){
+      const port=portOf(input.address);
+      const api=await connection(port,null,input.op==='start'||(input.autoStart??config.autoStart)===true);
       const target=await api.target().catch(()=>null);
       if(input.op==='settings'){
         ensure(input.server===api.info.server,'连接已变化，请重新检测');
+        const sync=syncConfig(input.sync??config);
+        ensure(!sync.collectionId||catalog.listCollections().some(c=>c.collectionId===sync.collectionId),'专题已移动或不存在，请重新选择');
+        ensure(api.info.writable||!['merge','workbench'].includes(sync.policy),'向 Zotero 写入需要 Zotero 10 或更高版本');
+        ensure(input.auto!==true||!api.info.server.startsWith('legacy-'),'后台检查需要 Zotero 10 或更高版本，请关闭定期更新后保存');
+        if(state.server!==api.info.server||state.port!==port){grant=undefined;delete state.lastSync;}
+        state.sync=sync;delete state.lastAuto;autoOffset=0;
         state.server=api.info.server;state.port=port;
         state.auto=input.auto===true&&!state.server.startsWith('legacy-');
+        for(const link of Object.values(links))delete link.differences;
         await save();plans.clear();
       }
       return {...api.info,target};
@@ -118,7 +153,7 @@ export function createZoteroBridge({owner,blocked=()=>false,transport,launch=ope
       const l=links[paperId];
       return launch(input.reader?l.attachment:l.key,!!input.reader,input.page);
     }
-    const api=await connect(state.port||'',state.server,transport);
+    const api=await connection(state.port,state.server,config.autoStart&&input.op!=='auto');
     if(!state.server){state.server=api.info.server;await save();}
     const server=api.info.server;
     const readLink=id=>{
@@ -191,12 +226,77 @@ export function createZoteroBridge({owner,blocked=()=>false,transport,launch=ope
         const ref=catalog.resolvePaper({paperId:id});
         ensure(await fingerprint(ref.pdfPath)===plan.hash,'文件已变化，已保留副本，请手动核对关联');
         try{
-          await service.updateDetails({paperId:id,revision:null,...paperMetadata(row)});
-          link.importedRevision=(await service.getDetails({paperId:id})).metadata.revision;
+          const {metadata}=await service.updateDetails({paperId:id,revision:null,...paperMetadata(row)});
+          link.importedRevision=metadata.revision;
+          rememberMatches(link,metadata,row);
         }catch{link.problem='已导入 PDF，书目未写入，可在同步时核对。';}
       }
       await save();
       return {id,existing:!!existing,problem:link.problem};
+    }
+    // A merge plan binds both revisions, the attachment, and an allowlist of
+    // field directions. Applying it never sends a raw patch from the renderer.
+    if(input.op==='merge'){
+      const plan=usePlan('merge'),id=plan.id,l=readLink(id);
+      const stillValid=async()=>{
+        ensure(!stopped&&!blocked()&&owner().dir===dir&&(!config.collectionId||scope().has(id))&&
+          !l.pending&&l.key===plan.key&&l.attachment===plan.attachment&&JSON.stringify(config)===plan.config,
+          '关联或同步范围已变化，请重新预览');
+        const {metadata}=await service.getDetails({paperId:id});
+        ensure(plan.revision===metadata.revision,'工作台内容已修改，请重新预览');
+        return metadata;
+      };
+      let metadata=await stillValid();
+      const current=await api.item(plan.key);
+      ensure(stamp(JSON.stringify(current.data))===plan.signature&&current.version===plan.version,
+        'Zotero 条目已变化，请重新预览');
+      const row=describe(current);
+      const fields=compareFields(config,l,metadata,row,current.data,api.info.writable);
+      const {local,remote}=buildChanges(fields,input.choices,metadata,row,current.data);
+      const push=Object.keys(remote).length>0,pull=Object.keys(local).length>0;
+      ensure(push||pull,'请先选择要同步的字段');
+      if(push){
+        ensure(input.confirmWrite===true,'请先确认将所选字段写入 Zotero');
+        const port=api.info.port;
+        const auth=grant?.port===port&&grant.dir===dir&&grant.server===server?grant:await api.authorize(authorization.signal);
+        // A one-time authorization is consumed by the next write. Never store
+        // any key on disk, return it to the page or repeat an uncertain write.
+        await stillValid();
+        grant=undefined;
+        try{
+          await api.patch(plan.key,plan.version,remote,auth.key);
+          if(auth.remember)grant={...auth,dir,server,port};
+        }catch(e){
+          l.problem=e instanceof ZoteroError?e.message:'Zotero 写入结果待核对，请重新同步';
+          await save();throw new ZoteroError(l.problem);
+        }
+      }
+      try{
+        const latest=push?await api.item(plan.key):current;
+        const next=describe(latest);
+        if(push){
+          for(const [key,value] of Object.entries(remote)){
+            const actual=latest.data[key];
+            ensure(key==='creators'?actual?.[0]?.name===value[0].name:actual===value,'请再次核对 Zotero 的保存结果');
+          }
+          // A change to any incoming field during authorization invalidates it.
+          const incoming=Object.fromEntries(Object.entries(input.choices).filter(([,v])=>v==='pull'));
+          const after=buildChanges(compareFields(config,l,metadata,next,latest.data,api.info.writable),incoming,metadata,next,latest.data);
+          ensure(JSON.stringify(after.local)===JSON.stringify(local),'收到新的 Zotero 修改，请重新核对');
+        }
+        if(pull){
+          await stillValid();
+          ({metadata}=await service.updateDetails({paperId:id,revision:plan.revision,...local}));
+        }
+        rememberMatches(l,metadata,next);
+        l.record=next;l.checked=state.lastSync=now();delete l.problem;
+        l.differences=compareFields(config,l,metadata,next,latest.data,api.info.writable).length;
+        await save();
+        return {id,push,pull,differences:l.differences};
+      }catch{
+        l.problem=push?'Zotero 已接受写入，后续核对未完成。请重新同步检查两端内容。':'工作台内容已变化或未能保存，请重新核对。';
+        await save();throw new ZoteroError(l.problem);
+      }
     }
     async function reconcile(id,manual){
       const l=readLink(id);
@@ -222,7 +322,7 @@ export function createZoteroBridge({owner,blocked=()=>false,transport,launch=ope
           const att=await api.item(l.attachment);
           if(att.data.parentItem)l.key=itemKey(att.data.parentItem);
         }
-        const row=describe(await api.item(l.key));
+        const current=await api.item(l.key),row=describe(current);
         const changed=JSON.stringify(row)!==JSON.stringify(l.record);
         l.record=row;
         if(manual && l.attachment){
@@ -234,7 +334,26 @@ export function createZoteroBridge({owner,blocked=()=>false,transport,launch=ope
         }
         if(manual)delete l.problem;
         l.checked=now();
-        return {id,status:changed?'已同步书目':'已核对',problem:l.problem};
+        const result={id,status:changed?'已刷新书目缓存':'已核对',problem:l.problem};
+        if(row.kind!=='attachment'&&!l.problem){
+          let {metadata}=await service.getDetails({paperId:id});
+          const differences=()=>compareFields(config,l,metadata,row,current.data,api.info.writable);
+          let fields=differences();
+          if(!manual&&config.fill&&fields.some(f=>f.fill)){
+            const choices=Object.fromEntries(fields.filter(f=>f.fill).map(f=>[f.key,'pull']));
+            const {local}=buildChanges(fields,choices,metadata,row,current.data);
+            ({metadata}=await service.updateDetails({paperId:id,revision:metadata.revision,...local}));
+            fields=differences();
+            result.status='已补齐工作台空白字段';
+          }
+          rememberMatches(l,metadata,row);
+          result.differences=l.differences=fields.length;
+          if(manual&&input.op==='sync'&&input.review===true&&fields.length){
+            result.review=preview('merge',{id,key:l.key,attachment:l.attachment,revision:metadata.revision,
+              version:current.version,signature:stamp(JSON.stringify(current.data)),config:JSON.stringify(config)},{fields});
+          }
+        }
+        return result;
       }catch(e){
         l.problem=e instanceof ZoteroError?e.message:'本地文献不可用，请核对或解除关联';
         return {id,status:'需检查',problem:l.problem};
@@ -243,21 +362,26 @@ export function createZoteroBridge({owner,blocked=()=>false,transport,launch=ope
     if(input.op==='sync'||input.op==='auto'){
       if(paperId)readLink(paperId);
       const auto=input.op==='auto';
-      const ids=Object.keys(links).filter(id=>links[id].server===server&&(!auto||!links[id].pending));
+      const included=scope();
+      ensure(!paperId||!included||included.has(paperId),'该文献不在所选同步范围内');
+      const ids=Object.keys(links).filter(id=>links[id].server===server&&(!auto||!links[id].pending)&&(!included||included.has(id)));
       let list=paperId?[paperId]:ids;
       if(auto){if(!ids.length)return {};autoOffset%=ids.length;list=ids.slice(autoOffset,autoOffset+10);autoOffset+=list.length;}
       const result=[];
       for(const id of list){if(stopped)break;result.push(await reconcile(id,!auto));}
-      state.lastSync=now();await save();return {result};
+      state.lastSync=now();if(auto)state.lastAuto=state.lastSync;await save();return {result};
     }
     if(input.op==='applyMetadata'){
       const l=readLink(paperId);
       const {metadata}=await service.getDetails({paperId});
-      ensure(input.confirm===true&&l.record&&!l.pending,'请先选择已关联的条目');
+      ensure(config.policy==='cache'&&(!config.collectionId||scope().has(paperId)),'请根据当前同步设置预览字段');
+      ensure(input.confirm===true&&l.record&&!l.pending&&!l.problem,'请先核对已关联的条目');
       ensure(metadata.revision===l.importedRevision||(!metadata.summary?.text&&!Object.keys(metadata.bibliography||{}).length),'本机书目或摘要已经编辑，保留原内容。可以从详情中手动复制。');
       const patch=paperMetadata(l.record);
-      await service.updateDetails({paperId,revision:metadata.revision,...patch});
-      l.importedRevision=(await service.getDetails({paperId})).metadata.revision;await save();
+      patch.bibliography={...metadata.bibliography,...patch.bibliography};
+      const updated=await service.updateDetails({paperId,revision:metadata.revision,...patch});
+      l.importedRevision=updated.metadata.revision;
+      rememberMatches(l,updated.metadata,l.record);await save();
       return {ok:true};
     }
     if(input.op==='planExport'){
@@ -317,7 +441,7 @@ export function createZoteroBridge({owner,blocked=()=>false,transport,launch=ope
       const task=execute(input).finally(()=>{running=false;});
       drained=task.catch(()=>{});return task;
     },
-    async stop(){stopped=true;plans.clear();await drained;}
+    async stop(){stopped=true;authorization.abort();plans.clear();await drained;grant=undefined;}
   };
   return bridge;
 }

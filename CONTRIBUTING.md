@@ -21,10 +21,10 @@ npm run build
 npm run test:library
 ```
 
-更多命令和目录职责见[开发指南](<docs/development.md>)。Node 要求 `>=24.9.0`，目标 DSH 合同为 `0.2.2-rc.1`。
+更多命令和目录职责见[开发指南](<docs/development.md>)。Node 要求 `>=24.9.0`，DSH 兼容范围见 `package.json` 的 `engines.dsh`。
 
-- 服务端维护源码在 `src/*.js`；手写墨迹源码在 `src/ink/`。
-- `lib/client.js` 与 `reader/` 是实际客户端／阅读器维护入口。
+- 服务端维护源码在 `src/*.js`，批注逻辑在 `src/annotation-notebook.js`。
+- `lib/client.js` 与 `reader/` 是实际客户端和阅读器维护入口。
 - `dist/` 和浏览器 bundle 由构建生成，避免只改构建产物。
 
 ## 变更约束
@@ -35,7 +35,7 @@ npm run test:library
 4. 所有费用／物理改名操作保留可信确认；模型参数不充当授权。
 5. 自动化保持默认关闭与新文献资格边界；不通过重扫、改名或重启给历史文献补造费用资格。
 6. 保留普通工作区、原生聊天、阅读器草稿与独立变体墨迹的行为。
-7. 不添加私人凭据、不绕过 tldraw 许可校验、不把真实文献作为默认测试数据。
+7. 不添加私人凭据或真实文献数据，遵守第三方许可。
 8. 提交时说明实际执行的测试命令、退出结果、平台跳过项与待验条件。
 
 ## 文档与截图

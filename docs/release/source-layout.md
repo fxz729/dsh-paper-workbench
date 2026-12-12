@@ -1,7 +1,7 @@
 # 源码与文档目录
 
 - `src/*.js`：可维护的 JavaScript 业务源码；`dist/*.js` 是构建复制的分发入口。
-- `src/ink/`：手写墨迹的 React/JSX、模型、样式与本地资源映射。
+- `src/annotation-notebook.js` 维护文献库中的批注，阅读器交互在 reader/vendor/reader-ux.js。
 - `lib/client.js`：通过 DSH 客户端模块加载器注册的生产界面扩展。
 - `reader/`：生产 PDF 阅读、批量翻译、文献详情页面与静态资源。
 - `runtime/`：随包分发的可选 Python 驱动；用户配置与许可证不放入源码包。

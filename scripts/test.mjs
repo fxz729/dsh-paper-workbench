@@ -10,7 +10,7 @@ const files=(process.argv.includes('--library')?library.map(n=>n+'.test.mjs'):re
 const owned=mkdtempSync(join(tmpdir(),'dsh-workbench-tests-'));
 const env={...process.env,DSH_HOME:join(owned,'home')};mkdirSync(env.DSH_HOME,{recursive:true});
 for(const name of ['OPENAI_API_KEY','TYPESAFE_API_KEY','DSH_EMBED_API_KEY','MINERU_API_KEY','DSH_MINERU_LOCAL_URL','DSH_PAPER_READER_DATA'])delete env[name];
-const result=spawnSync(process.execPath,['--loader','./tests/sdk-contract-fixture-loader.mjs','--test',...(env.DPR_INK_SDK_MODULE?['--test-force-exit']:[]),'--test-timeout=60000','--test-concurrency=3',...files],{cwd:root,env,encoding:'utf8',maxBuffer:24*1024*1024,timeout:300000});
+const result=spawnSync(process.execPath,['--loader','./tests/sdk-contract-fixture-loader.mjs','--test','--test-timeout=60000','--test-concurrency=3',...files],{cwd:root,env,encoding:'utf8',maxBuffer:24*1024*1024,timeout:300000});
 mkdirSync(new URL('../artifacts/',import.meta.url),{recursive:true});
 const mode=process.argv.includes('--library')?'library':'unit';
 writeFileSync(new URL('../artifacts/'+mode+'-tests.log',import.meta.url),(result.stdout||'')+'\n'+(result.stderr||''));

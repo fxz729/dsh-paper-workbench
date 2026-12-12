@@ -3,9 +3,12 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, unlinkS
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { validateLegacySegments, validateLegacySegment } from './collection-paths.js';
+import { languagePair } from './translation-languages.js';
 const states = new Set(['queued', 'running', 'done', 'failed', 'skipped']);
 const specificFailures = Object.freeze({
-    'ocr-required': '图片 PDF 需要本地 OCR，缺少英文识别数据',
+    'ocr-required': '图片 PDF 需要本地 OCR，缺少所选原文语言的识别数据',
+    'output-changed': '译本已在其他窗口或程序中修改，请先核对再重新提交',
+    'language-changed': '原文语言或文件已变化，请重新选择文献与语言',
     'ocr-no-text': '本地 OCR 未识别到文字，请检查扫描清晰度',
     'ocr-failed': '本地 OCR 执行失败，请检查原 PDF 和 OCR 环境',
     'translation-incomplete': '翻译服务返回了空段落，译本未保存',
@@ -28,8 +31,13 @@ function validRef(ref) {
     if (!ref || typeof ref.topic !== 'string') throw new Error('文献引用无效');
     validateLegacySegments(ref.topic.split('/')); validateLegacySegment(ref.name); validateLegacySegment(ref.name + '.pdf');
     if (ref.paperId !== undefined && !uuid(ref.paperId) || ref.collectionId !== undefined && !uuid(ref.collectionId)) throw new Error('文献引用无效');
-    return { topic: ref.topic, name: ref.name, ...(ref.paperId === undefined ? {} : { paperId: ref.paperId }), ...(ref.collectionId === undefined ? {} : { collectionId: ref.collectionId }) };
+    return { topic: ref.topic, name: ref.name, ...languagePair(ref, false),
+        ...(/^[a-f0-9]{64}$/.test(ref.sourceSignature || '') ? {sourceSignature:ref.sourceSignature} : {}),
+        ...(/^[a-f0-9]{32}$/.test(ref.outputRevision || '') ? {outputRevision:ref.outputRevision} : {}),
+        ...(ref.paperId === undefined ? {} : { paperId: ref.paperId }), ...(ref.collectionId === undefined ? {} : { collectionId: ref.collectionId }) };
 }
+const sameTask = (item, ref) => item.targetLang === ref.targetLang &&
+    (ref.paperId && item.paperId ? item.paperId === ref.paperId : item.topic === ref.topic && item.name === ref.name);
 export class TranslationQueue {
     constructor(file, execute) {
         this.file = file;
@@ -47,7 +55,11 @@ export class TranslationQueue {
                 if (typeof i.id !== 'string' || ids.has(i.id) || !states.has(i.status)) throw new Error('翻译队列文件无效');
                 ids.add(i.id);
                 // An interrupted document restarts through the engine's cache and output check.
-                return { ...ref, id: i.id, ...(i.automatic === true ? { automatic: true, ...(/^[a-f0-9]{64}$/.test(i.sourceSignature || '') ? { sourceSignature: i.sourceSignature } : {}) } : {}), status: i.status === 'running' ? 'queued' : i.status, force: i.status !== 'running' && i.force === true, createdAt: i.createdAt, ...(i.status === 'failed' ? { error: i.error === upstreamFailure || Object.values(specificFailures).includes(i.error) ? i.error : genericFailure } : {}) };
+                const interrupted = i.status === 'running' && i.force === true;
+                return { ...ref, id: i.id, ...(i.automatic === true ? { automatic: true } : {}),
+                    status: interrupted ? 'failed' : i.status === 'running' ? 'queued' : i.status,
+                    force: i.automatic !== true && i.force === true, createdAt: i.createdAt,
+                    ...(i.status === 'failed' || interrupted ? { error: i.error === upstreamFailure || Object.values(specificFailures).includes(i.error) ? i.error : genericFailure } : {}) };
             }) };
         }
         this.lockFile = file + '.lock';
@@ -87,13 +99,13 @@ export class TranslationQueue {
     enqueue(refs, { force = false, automatic = false } = {}) {
         if (this.stopped) throw new Error('翻译队列正在停止');
         if (!Array.isArray(refs) || !refs.length || refs.length > 500) throw new Error('每次请选择 1–500 篇文献');
-        const normalized = refs.map(ref => ({ ...validRef(ref), ...(automatic && /^[a-f0-9]{64}$/.test(ref.sourceSignature || '') ? { sourceSignature: ref.sourceSignature } : {}) }));
+        const normalized = refs.map(validRef);
         const previous = this.snapshot();
         const added = [];
         for (const ref of normalized) {
-            const old = this.state.items.find(i => (ref.paperId && i.paperId ? i.paperId === ref.paperId : !ref.paperId && !i.paperId && i.topic === ref.topic && i.name === ref.name) && ['queued', 'running'].includes(i.status));
+            const old = this.state.items.find(i => sameTask(i, ref) && ['queued', 'running'].includes(i.status));
             if (old) continue;
-            const item = { ...ref, id: randomUUID(), status: 'queued', force, ...(automatic ? { automatic: true } : {}), createdAt: new Date().toISOString() };
+            const item = { ...ref, id: randomUUID(), status: 'queued', force: !automatic && (force || Boolean(ref.outputRevision)), ...(automatic ? { automatic: true } : {}), createdAt: new Date().toISOString() };
             this.state.items.push(item); added.push(item.id);
         }
         if (this.state.items.length > 5000) { this.state = previous; throw new Error('队列已满，请先清理完成记录'); }
@@ -106,6 +118,7 @@ export class TranslationQueue {
     retry(id) {
         const item = this.state.items.find(i => i.id === id);
         if (!item || item.status !== 'failed') throw new Error('只能重试失败任务');
+        if (this.state.items.some(i => sameTask(i, item) && ['queued','running'].includes(i.status))) throw new Error('同一语言的译本已在队列中');
         const previous = this.snapshot();
         item.status = 'queued'; delete item.error;
         try { this.persist(); } catch (error) { this.state = previous; throw error; }
@@ -113,7 +126,11 @@ export class TranslationQueue {
     }
     retryFailed() {
         const previous = this.snapshot();
-        this.state.items = this.state.items.map(item => item.status === 'failed' ? (({ error, ...rest }) => ({ ...rest, status: 'queued' }))(item) : item);
+        // Keep the current object so the in-flight drain can still complete it.
+        for (const item of this.state.items) {
+            if (item.status !== 'failed' || this.state.items.some(i => sameTask(i, item) && ['queued','running'].includes(i.status))) continue;
+            item.status = 'queued'; delete item.error;
+        }
         try { this.persist(); } catch (error) { this.state = previous; throw error; }
         this.kick();
     }

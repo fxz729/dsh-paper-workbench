@@ -159,7 +159,8 @@ export function resolveExistingTopicDir(dataDir, topic) {
 // ② 删除时不进回收站、moved/skipped 都不报告；③ 残留条目既不是文献也不是专题，任何 API 都
 // 清不掉，永久阻塞删专题（409 topic-not-empty）。本次归位：改名连带、删除移入回收站。
 export const PAPER_STEM_SUFFIXES = ['.pdf', '.txt', '.pages.json', '.transcript.json', '.mineru.md', '.mineru.json', '.embeddings.json', '.study.json'];
-export const PDF2ZH_VARIANT_SUFFIXES = ['-en', '-zh', '-dual'];
+import { editionSuffixes, targets } from './translation-languages.js';
+export const PDF2ZH_VARIANT_SUFFIXES = ['-en', ...targets.flatMap(editionSuffixes)];
 /** atomicTempPath(): `${path}.tmp-${pid}-${uuid.slice(0,8)}`（src/transcribe.ts）。 */
 const TMP_RE = /\.tmp-\d+-[0-9a-f]{8}$/;
 /**

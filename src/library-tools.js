@@ -1,6 +1,7 @@
 // Model adapter: local business operations stay in the shared runtime services.
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { resolveDataDir } from './library.js';
+import { libraryAccess } from './library-location.js';
 import { getPaperRuntime } from './library-runtime.js';
 
 const actions = ['list','create_collection','update_collection','import_pdfs','get_paper','update_paper','plan_enrichment','run_enrichment','set_automation','job_status'];
@@ -36,12 +37,17 @@ function needsApproval(args) {
   || (args?.action==='update_collection' && args.planId!==undefined);
 }
 export function registerLibraryTools(ctx, config, {runtimeFactory=getPaperRuntime}={}) {
- const runtime=runtimeFactory(resolveDataDir(config.dataDir),config);
+ const access=libraryAccess(config,()=>{
+  const dataDir=resolveDataDir(config.dataDir,config.dshHome);
+  return {dataDir,runtime:runtimeFactory(dataDir,config)};
+ });
  const approvalError='请通过本工具的宿主确认后执行费用或物理改名操作';
  const approvals=new WeakMap();
  const requiresApproval=exec=>approvals.get(exec)??needsApproval(exec.arguments);
  ctx.on('tools/pre-execute',async (exec,next)=>{
   if(exec.name!=='library_manage') return next();
+  if(access.busy) return {kind:'cancel'};
+  const {runtime}=access;
   validate(exec.arguments);
   await runtime.ready;
   if(exec.signal?.aborted) return {kind:'cancel'};
@@ -56,11 +62,11 @@ export function registerLibraryTools(ctx, config, {runtimeFactory=getPaperRuntim
   const rename=exec.arguments.action==='update_collection';
   return {kind:'ask',reason:rename?'Confirm physical library rename':'Confirm paper API costs',displayReason:{en:rename?'Apply this physical library rename and update related files?':'Allow this paper API operation and its potential costs?',zh:rename?'确认按此计划物理改名文献库及相关文件？':'确认执行本次 API 操作并接受相关费用？'}};
  });
- ctx.tools.guard(exec=>exec.name==='library_manage'&&requiresApproval(exec)&&!runtime.hasToolIntent(exec)?approvalError:undefined);
+ ctx.tools.guard(exec=>exec.name==='library_manage'&&requiresApproval(exec)&&!access.runtime.hasToolIntent(exec)?approvalError:undefined);
  ctx.tools.register(defineTool({
   name:'library_manage',description:'管理嵌套文献库、库备注、PDF 非覆盖导入与本地论文摘要。先 plan 再确认 API 费用或物理改名；开关默认关闭。无删除或任意配置修改。',parameters,
   output:{schema:{type:'object',properties:{action:{type:'string',required:true,enum:actions},result:{type:'object',required:true,additionalProperties:true}},additionalProperties:false},render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},
-  execute:async(args,exec)=>{
+  execute:access.wrap(async({runtime},args,exec)=>{
    try {
     await runtime.ready;
     exec.signal?.throwIfAborted();
@@ -85,6 +91,6 @@ export function registerLibraryTools(ctx, config, {runtimeFactory=getPaperRuntim
     }
     return {action:args.action,result};
    } finally {approvals.delete(exec);runtime.revokeToolIntent(exec);}
-  },
+  }),
  }));
 }

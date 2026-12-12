@@ -1,5 +1,6 @@
 export function pageRef(current, variant, column) {
-  return current ? {...(current.paperId?{paperId:current.paperId}:{}),topic:current.topic,name:current.name,variant:column==='zh'?'zh':variant||'orig'} : null;
+  const secondary=current?.targetLang && current.targetLang!=='zh'?'zh-'+current.targetLang:'zh';
+  return current ? {...(current.paperId?{paperId:current.paperId}:{}),topic:current.topic,name:current.name,variant:column==='zh'?secondary:variant||'orig'} : null;
 }
 export const refKey = ref => JSON.stringify(ref.paperId?[ref.paperId,ref.variant]:[ref.topic,ref.name,ref.variant]);
 export const sameInkPaper = (a,b) => !!a&&!!b&&(a.paperId&&b.paperId?a.paperId===b.paperId:a.topic===b.topic&&a.name===b.name);

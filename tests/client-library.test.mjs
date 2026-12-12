@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
 const ctx = { window: { __ModuleLoader__: { load() {} } }, URL };
-vm.runInNewContext(source + '\nthis.api = { model: typeof dprLibraryModel === "function" ? dprLibraryModel : null, same: typeof dprSamePaper === "function" ? dprSamePaper : null, reload: typeof dprReaderNeedsNavigation === "function" ? dprReaderNeedsNavigation : null, src:dprReaderSource, sync:typeof dprSyncReaderIdentity === "function" ? dprSyncReaderIdentity : null };', ctx);
+vm.runInNewContext(source.slice(source.indexOf(';(() => {')+9,source.lastIndexOf('})();')) + '\nthis.api = { model: typeof dprLibraryModel === "function" ? dprLibraryModel : null, same: typeof dprSamePaper === "function" ? dprSamePaper : null, reload: typeof dprReaderNeedsNavigation === "function" ? dprReaderNeedsNavigation : null, src:dprReaderSource, sync:typeof dprSyncReaderIdentity === "function" ? dprSyncReaderIdentity : null };', ctx);
 const a = { paperId:'paper-a', collectionId:'child', topic:'父库/子库',name:'A' };
 test('flat server tree retains stable IDs, child membership and note as data', () => {
  assert.equal(typeof ctx.api.model,'function');
@@ -20,7 +20,7 @@ test('catalog tree retains translation health from the matching legacy ID only',
 });
 test('v2 session identity keeps the UUID and sequence separately', () => {
  const context={window:{__ModuleLoader__:{load(){}}}};
- vm.runInNewContext(source+'\nthis.parse=typeof dprSessionPaper === "function"?dprSessionPaper:null;',context);
+ vm.runInNewContext(source.slice(source.indexOf(';(() => {')+9,source.lastIndexOf('})();'))+'\nthis.parse=typeof dprSessionPaper === "function"?dprSessionPaper:null;',context);
  assert.equal(typeof context.parse,'function');
  const sid='dpr-v2-11111111-1111-4111-8111-111111111111-7';
  assert.equal(context.parse(sid).paperId,'11111111-1111-4111-8111-111111111111'); assert.equal(context.parse(sid).n,7);
@@ -47,4 +47,3 @@ test('identity hydration uses history and validated-message seam without assigni
  assert.equal(new URL(replaced).searchParams.get('paperId'),'paper-a'); assert.equal(new URL(replaced).searchParams.get('page'),'4');
  assert.equal(message.data.type,'dpr:reader-identity'); assert.equal(message.data.ref.paperId,'paper-a'); assert.equal(message.origin,'http://client.test'); assert.equal('src' in frame,false);
 });
-

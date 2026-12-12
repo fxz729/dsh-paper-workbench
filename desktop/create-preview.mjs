@@ -18,7 +18,9 @@ const adjacent = file=>fs.readFileSync(new URL(file,import.meta.url),'utf8').rep
 const shellFile='lib/main.js', preloadFile='lib/preload-app.cjs';
 const modelFile='dsh/node_modules/@deepseek-ai/dsh-client-ui-model-selection/lib/client.js';
 
-export function buildArchive(data) {
+export const supportedArchiveHashes = Object.freeze([supportedV2, supportedV3]);
+
+export function buildArchive(data, {inPlace = false} = {}) {
   const hash=digest(data), v3=hash===supportedV3;
   if(hash!==supportedV2&&!v3)throw Error('仅支持说明中列出的 Windows x64 0.2.2-rc.5 或 0.3.0-rc.1 原版。请用普通插件的专注阅读模式。');
   const start=8+data.readUInt32LE(4);
@@ -33,7 +35,7 @@ export function buildArchive(data) {
   let preload=read(preloadFile);
   let model=read(modelFile);
   // Keep the native application as the sole owner of the dsh: protocol.
-  main=replaceOne(main,'if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === "1") app.setAsDefaultProtocolClient("dsh");','');
+  if (!inPlace) main=replaceOne(main,'if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === "1") app.setAsDefaultProtocolClient("dsh");','');
   main=replaceOne(main,"window.webContents.setWindowOpenHandler(({ url }) => {\n\t\tif ([\"http:\", \"https:\"].includes(new URL(url).protocol)) shell.openExternal(url);\n\t\treturn { action: \"deny\" };\n\t});",`window.webContents.setWindowOpenHandler(request => {
     if (isPaperWorkbenchPopup(request, primary)) {
       const expires = paperWorkbenchPermits.get(window);
@@ -141,7 +143,7 @@ async function cli(){
   if(process.platform!=='win32'||process.arch!=='x64')throw Error('此可选工具仅支持 Windows x64。');
   const args=process.argv.slice(2),check=args.includes('--check'),[source,output]=args.filter(a=>a!=='--check');
   if(!source)throw Error('请提供 DSH 安装目录。');
-  const dest=output||join(process.env.LOCALAPPDATA,'DSH Paper Window 1.2.1');
+  const dest=output||join(process.env.LOCALAPPDATA,'DSH Paper Window 1.4.1');
   console.log('正在检查本机 DSH 安装文件…');
   const hash=prepare(source,dest,check);
   if(!check)console.log('副本已生成，请先完全退出其他 DSH，再打开\n'+join(dest,exe));

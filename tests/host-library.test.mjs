@@ -36,7 +36,7 @@ async function fixture(t, rows = [], automationState, admission) {
     workspaceRegistry: { archivedSessionIds: [], archiveSession: async () => {} },
     effect: fn => { dispose = fn(); },
   };
-  registerRoutes(ctx, { dataDir: root, translate: {} }, { runtime });
+  registerRoutes(ctx, { dataDir: root, translate: {} }, { runtime, presetServices:admission?.presets });
   const server = http.createServer((req, res) => register(req, res, admission?.peer));
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -430,3 +430,28 @@ test('Desktop 0.2 denial remains binding even if a peer is supplied',async t=>{
   const f=await fixture(t,[],undefined,{connection:{requestRejection:()=>403},peer:{signal:new AbortController().signal}});
   assert.equal((await f.request('/api/library/tree')).status,403);
 });
+
+test('retired preset stays attached to history and the next paper chat uses an available DSH preset', async t=>{
+  const rows=[], standard={id:'standard',name:'Standard',isDefault:true}
+  const services={registry:{remoteExportList:async()=>({presets:[standard,{id:'bad',broken:'offline'}]})},
+    query:{observeSession:async sessionId=>({projections:{values:{agentPreset:rows.find(r=>r.sessionId===sessionId).agentPreset}},[Symbol.dispose](){} })}}
+  const f=await fixture(t,rows,null,{presets:()=>services})
+  const paperId=f.paper.paperId, sessionId='dpr-v2-'+paperId+'-1'
+  rows.push({sessionId,agentPreset:'ops-ptc',blank:false,running:false})
+  const locked=await f.request('/api/sessions/open',{paperId,preferredId:sessionId})
+  assert.equal(locked.value.unavailablePreset,'ops-ptc')
+  assert.equal(locked.value.presets.length,1)
+  assert.equal(rows.length,1)
+  const created=await f.request('/api/sessions/open',{paperId,newConversation:true})
+  assert.equal(created.value.agentPreset,'standard')
+  assert.equal(created.value.sessionId,'dpr-v2-'+paperId+'-2')
+  assert.equal(rows[0].agentPreset,'ops-ptc')
+  const reused=await f.request('/api/sessions/open',{paperId,newConversation:true})
+  assert.equal(reused.value.reused,true)
+  assert.equal(reused.value.unavailablePreset,undefined)
+  const old=await f.request('/api/sessions/open',{paperId,preferredId:sessionId})
+  assert.equal(old.value.unavailablePreset,'ops-ptc')
+  const bad=await f.request('/api/sessions/open',{paperId,agentPreset:'bad'})
+  assert.equal(bad.status,409)
+  assert.equal(rows.length,2)
+})

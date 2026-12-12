@@ -2,6 +2,8 @@
 import { lstat, open, realpath, mkdir, rename, unlink, link } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve, parse, join, extname, dirname, basename } from 'node:path';
+import { editionPaths, languageCode, languages, targets, targetCode } from './translation-languages.js';
+import { existsSync } from 'node:fs';
 const cache = new Map();
 const healthLocks = new Map();
 const MAX_BYTES = 256 * 1024 * 1024;
@@ -65,7 +67,8 @@ async function readRelationship(ref) {
         const old = JSON.parse(await handle.readFile('utf8'));
         if (signature(await safeStat(location.file)) !== signature(st)) throw new Error('Changed health metadata');
         const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-        if (old.version !== 1 || !hash(old.source) || !Array.isArray(old.outputs) || old.outputs.length !== 2 || !old.outputs.every(v => hash(v) || ['missing','invalid','unknown'].includes(v))) throw new Error('Invalid health metadata');
+        const valid = row => row && hash(row.source) && Array.isArray(row.outputs) && row.outputs.length === 2 && row.outputs.every(v => hash(v) || ['missing','invalid','unknown'].includes(v));
+        if (old.version !== 1 || !valid(old) || (old.editions && Object.entries(old.editions).some(([key,row]) => !targets.includes(key) || key === 'zh' || !valid(row)))) throw new Error('Invalid health metadata');
         return {...location, old};
     } finally { await handle?.close().catch(() => {}); }
 }
@@ -158,22 +161,27 @@ async function localPDF(file) {
     if (cache.size > 256) cache.delete(cache.keys().next().value);
     return value;
 }
-export async function translationHealth(ref, {expectedSourceSignature} = {}) {
+// Validate the full staged PDF before committing a paid retranslation.
+export async function readableOutput(path) { return (await localPDF(path)).state === 'valid'; }
+
+export async function translationHealth(ref, {expectedSourceSignature, targetLang = ref?.targetLang ?? 'zh'} = {}) {
     if (typeof ref?.pdfPath !== 'string') return {state:'unknown',zh:false,dual:false};
+    targetCode(targetLang);
     const key = resolve(ref.pdfPath);
     const previous = healthLocks.get(key) || Promise.resolve();
-    const task = previous.catch(() => {}).then(() => inspectTranslation(ref, expectedSourceSignature));
+    const task = previous.catch(() => {}).then(() => inspectTranslation(ref, expectedSourceSignature, targetLang));
     healthLocks.set(key,task);
     try { return await task; }
     finally { if (healthLocks.get(key) === task) healthLocks.delete(key); }
 }
-async function inspectTranslation(ref, expectedSourceSignature) {
+async function inspectTranslation(ref, expectedSourceSignature, targetLang) {
     const result = { state: 'unknown', zh: false, dual: false };
     if (typeof ref?.pdfPath !== 'string' || (expectedSourceSignature !== undefined && !/^[a-f0-9]{64}$/.test(expectedSourceSignature))) return result;
     const original = await localPDF(ref.pdfPath);
     result.reviewRevision = reviewRevision([original]);
     if (original.state !== 'valid') return result;
     result.sourceLanguage = sourceLanguage(original);
+    result.sourceLang = languageCode(result.sourceLanguage);
     const source = original.fingerprint;
     // Listing polls reuse the parsed SHA256 only while full stat identity is unchanged.
     // Fresh byte hashing remains mandatory at watcher/queue financial authority gates.
@@ -183,12 +191,11 @@ async function inspectTranslation(ref, expectedSourceSignature) {
     };
     let location;
     try { location = await readRelationship(ref); } catch { return result; }
-    const stem = ref.pdfPath.slice(0, -extname(ref.pdfPath).length);
-    const [zh, dual] = await Promise.all([localPDF(stem + '-zh.pdf'), localPDF(stem + '-dual.pdf')]);
+    const [zh, dual] = await Promise.all(editionPaths(ref, targetLang).map(localPDF));
     result.reviewRevision = reviewRevision([original,zh,dual]);
     result.zh = zh.state === 'valid'; result.dual = dual.state === 'valid';
     if (result.zh || result.dual) {
-        const old = location.old;
+        const old = targetLang === 'zh' ? location.old : location.old?.editions?.[targetLang];
         const outputs = [zh.fingerprint || zh.state, dual.fingerprint || dual.state];
         // Source byte changes are conservative (including annotations), but mtime-only touches are not.
         // A genuinely rebuilt readable output establishes a fresh relationship.
@@ -196,8 +203,12 @@ async function inspectTranslation(ref, expectedSourceSignature) {
         const relationshipSource = expectedSourceSignature || source;
         result.state = expectedSourceSignature ? (expectedSourceSignature === source ? 'translated' : 'stale') : old && old.source !== source && !rebuilt ? 'stale' : 'translated';
         if (!await stableSource()) return {state:'unknown',zh:false,dual:false};
-        if ((result.state === 'translated' || expectedSourceSignature) && (!old || old.source !== relationshipSource || outputs.some((v,i) => old.outputs[i] !== v))) {
-            try { await saveRelationship(location, {source:relationshipSource,outputs}); }
+        if ((result.state === 'translated' || expectedSourceSignature) && (!old || old.source !== relationshipSource || old.sourceLang !== result.sourceLang || outputs.some((v,i) => old.outputs[i] !== v))) {
+            const record = {source:relationshipSource, outputs, sourceLang:result.sourceLang};
+            const bundle = location.old || {source, outputs:['missing','missing']};
+            if (targetLang === 'zh') Object.assign(bundle, record);
+            else bundle.editions = {...bundle.editions, [targetLang]:record};
+            try { await saveRelationship(location, bundle); }
             catch { return {state:'unknown',zh:result.zh,dual:result.dual}; }
         }
         if (!await stableSource()) return {state:'unknown',zh:false,dual:false};
@@ -225,6 +236,22 @@ export function classifySourceSamples(samples) {
         (han>=24 && han/total>=0.62) || dense.length>=2))return 'chinese';
     // A mixed-language sample or a scan needs review, not a paid guess.
     const text=pages.map(p=>p.t).join('\n');
+    const kana=(text.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)||[]).length;
+    const hangul=(text.match(/\p{Script=Hangul}/gu)||[]).length;
+    if (kana >= 35 && kana/total > .16 && hangul/total < .02) return 'japanese';
+    if (hangul >= 45 && hangul/total > .36 && kana/total < .02) return 'korean';
+    if (total >= 180 && han/total < .03 && sum('kana')/total < .02) {
+        const tokens=text.toLowerCase().match(/\p{L}+/gu)||[];
+        const scores = Object.entries({
+            german:'der des das die für wir einer sie durch zur und von mit ist auf eine werden sich wird aus nicht als sind einem auch den über dem',
+            french:'les une pour nous cette du de la dans que et au des qui par sur est sont aux avec entre pas ces leur peut plus',
+            spanish:'los las por como nuestro nuestra para se una del de el la los en que con sobre entre son este esta su más estos puede',
+        }).map(([language, vocab]) => {
+            const common=new Set(vocab.split(' ')), hits=tokens.filter(token=>common.has(token));
+            return {language,hits:hits.length,distinct:new Set(hits).size};
+        }).sort((a,b)=>b.hits-a.hits);
+        if (scores[0].distinct>=7 && scores[0].hits>=tokens.length*.15 && scores[0].hits>scores[1].hits*1.5) return scores[0].language;
+    }
     const words=text.toLowerCase().match(/[a-z]{2,}/g) || [];
     const common=new Set('the of and to in is for that with as are this we be by an on from which these have has was were not can our it its at or their using'.split(' '));
     if(total>=180 && (text.match(/[a-zA-Z]/g)||[]).length/total>.90 && words.length>=28 &&
@@ -238,12 +265,12 @@ export async function detectPaperLanguage(ref) {
     if (typeof ref?.pdfPath !== 'string') return 'unknown';
     const pdf = await localPDF(ref.pdfPath);
     if (pdf.state !== 'valid') return 'unknown';
-    if (sourceLanguage(pdf)==='chinese') return 'other';
+    if (!['unknown','english'].includes(sourceLanguage(pdf))) return sourceLanguage(pdf);
     const text = pdf.text.normalize('NFKC');
     const letters = text.match(/\p{L}/gu) || [];
     if (letters.length < 300) return 'unknown';
     const ascii = letters.filter(c => /[a-z]/i.test(c)).length / letters.length;
-    if (ascii < 0.7) return 'other';
+    if (ascii < 0.7) return 'unknown';
     const words = text.toLowerCase().match(/[a-z]+/g) || [];
     const common = new Set('the of and to in is for that with as are this we be by an on from which these have has was were not can our it its a at or their using'.split(' '));
     const hits = words.filter(w => common.has(w));
@@ -281,7 +308,12 @@ export async function displayHealth(ref) {
                 hashes.push(digest);
             }
             if(hashes.length===3 && hashes.every((digest,i)=>digest===expected[i])){
-                result={state:'translated',zh:hashes[1]!=='missing',dual:hashes[2]!=='missing',
+                let sourceLang = old.sourceLang;
+                if(!sourceLang) {
+                    const parsed=await localPDF(source);
+                    sourceLang=parsed.state==='valid' ? languageCode(sourceLanguage(parsed)) : 'unknown';
+                }
+                result={state:'translated',zh:hashes[1]!=='missing',dual:hashes[2]!=='missing',sourceLang:languageCode(sourceLang),sourceLanguage:languages[languageCode(sourceLang)]||'unknown',
                     reviewRevision:reviewRevision(hashes.map(fingerprint=>({state:fingerprint==='missing'?'missing':'valid',fingerprint})))};
             }
         }
@@ -294,4 +326,19 @@ export async function displayHealth(ref) {
         if(summaries.size>3000)summaries.delete(summaries.keys().next().value);
     }
     return result;
+}
+
+// Only the display path scans all editions. Charge checks and retries always
+// verify one requested language using translationHealth and a fresh signature.
+export async function editionHealth(ref, display = false) {
+    const primary = await (display ? displayHealth(ref) : translationHealth(ref));
+    const targetStates = {zh:primary.state};
+    const verified = primary.state === 'translated' ? ['zh'] : [];
+    for (const code of targets) {
+        if (code === 'zh' || !editionPaths(ref, code).some(existsSync)) continue;
+        const entry = await translationHealth(ref, {targetLang:code});
+        targetStates[code] = entry.state;
+        if (entry.state === 'translated') verified.push(code);
+    }
+    return {...primary, targetStates, targets:verified};
 }

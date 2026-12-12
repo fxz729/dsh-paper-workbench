@@ -41,11 +41,16 @@ h1,h2{font-family:inherit;font-weight:600}h1{font-size:21px}h2{font-size:16px}bu
 <div class="actions"><button id="preview-name" type="button" disabled>预览改名</button></div>
 <div id="rename-confirm" class="confirm" hidden><p id="rename-title"></p><ul id="rename-files"></ul><p id="rename-effects"></p><p id="rename-conflicts"></p><div class="actions"><button id="confirm-rename" type="button">确认改名</button><button id="cancel-rename" type="button">取消</button></div></div>
 </section>
+<div id="complete-fields" hidden><button type="button" id="fill-missing">补齐摘要与书目</button> <span class="meta" id="fill-info"></span></div>
 <section id="jobs-section" class="section" hidden><h2>任务状态</h2><div id="jobs"></div></section>
 <div class="actions"><button id="refresh-details" class="quiet" type="button" disabled>刷新信息</button></div>
 </details>
 </main>
 <script>
+try{
+ const tone={slate:'#495e77',pine:'#3e655d',iris:'#645879',clay:'#865643',ink:'#53565c'}[localStorage.getItem('dpr.ui.theme')];
+ if(tone&&!matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.style.setProperty('--accent',tone);
+}catch{}
 'use strict';
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -60,7 +65,7 @@ function status(message, tone = '') { if (disposed) return; $('status').textCont
 function notify(type) { if (parent !== window) parent.postMessage({ type, ...identity }, location.origin); }
 async function api(path, body) {
   const controller = new AbortController(); controllers.add(controller);
-  const timeout = setTimeout(() => controller.abort(), 20000), headers = body === undefined ? {} : { 'content-type': 'application/json' };
+  const timeout = setTimeout(() => controller.abort(), path==='/enrichment/fill'?135000:20000), headers = body === undefined ? {} : { 'content-type': 'application/json' };
   const csrf = document.querySelector('meta[name="dpr-ui-csrf"]')?.content;
   if (body !== undefined && csrfUuid.test(csrf || '')) headers['x-dpr-ui-csrf'] = csrf;
   try {
@@ -75,7 +80,9 @@ async function api(path, body) {
 const changed = () => Boolean(metadata && details?.kind === 'collection' && $('editor').value !== baseDraft);
 function proposedName() {
   const b = metadata?.bibliography || {};
-  return b.firstAuthor && /^\d{4}$/.test(b.year || '') && b.originalTitle ? b.firstAuthor + (b.hasMoreAuthors ? '等' : '') + '-' + b.year + '-' + b.originalTitle : '';
+  if(!b.firstAuthor||!/^\d{4}$/.test(b.year||'')||!b.originalTitle)return '';
+  const format=automation?.preferences, values={...b,firstAuthor:b.firstAuthor+(b.hasMoreAuthors?'等':'')};
+  return (format?.fields||['firstAuthor','year','originalTitle']).map(k=>values[k]).join(format?.separator||'-').replace(/[<>:"/\\|?*]/g,' ').slice(0,120).trim();
 }
 function validLocalName(value) {
   const name = value.trim();
@@ -88,6 +95,9 @@ function updateControls() {
   for (const id of ['new-name', 'refresh-details']) $(id).disabled = !ready;
   $('auto-summary').disabled = $('auto-name').disabled = !ready || !automation;
   $('auto-summary').checked = flags?.autoSummary === true; $('auto-name').checked = flags?.autoName === true;
+  $('complete-fields').hidden=!paper||!ready||!!(metadata.summary.text.trim()&&Object.values(metadata.bibliography||{}).some(Boolean));
+  $('fill-info').textContent=details?.endpoint?.hasApiKey?'仅补充缺失信息，不改名 · '+details.endpoint.model:'请先在工作台设置中配置翻译服务';
+  $('fill-missing').disabled=!details?.endpoint?.hasApiKey||!ready;
   $('generate-summary').disabled = !ready || !paper || !attempt && (!details?.endpoint?.hasApiKey || !text(details?.endpoint?.model));
   $('generate-summary').textContent = busy && attempt ? '生成中…' : attempt ? '查询状态' : retryJob ? '重试生成' : text(metadata?.summary?.text).trim() ? '重新生成' : '生成';
   $('generate-summary').title = attempt ? '仅查询状态，不重新发送 API' : retryJob ? '明确重试此任务，会再次调用一次 API' : '点击即授权本次 API 请求并保存摘要';
@@ -110,7 +120,7 @@ function hydrateEntity(entity) { details.entity = entity; $('entity-name').textC
 function showJobs(jobs) {
   const list = Array.isArray(jobs) ? jobs : [], root = $('jobs'); root.replaceChildren(); $('jobs-section').hidden = !paperId || !list.length;
   const labels = { queued: '等待中', running: '生成中', done: '已完成', 'needs-review': '版本待核对', failed: '失败', 'request-unknown': '结果未知', skipped: '已跳过' };
-  for (const job of list.slice(-20).reverse()) { const row = document.createElement('div'); row.className = 'job'; row.textContent = [labels[job.status] || '状态待确认', text(job.updatedAt), text(job.reason)].filter(Boolean).join(' · '); root.appendChild(row); }
+  for (const job of list.slice(-20).reverse()) { const row = document.createElement('div'); row.className = 'job'; row.textContent = [labels[job.status] || '状态待确认', job.updatedAt?new Date(job.updatedAt).toLocaleString():'', text(job.reason)].filter(Boolean).join(' · '); root.appendChild(row); }
   const latest = list.filter(job => job.intent === 'manual-summary').at(-1);
   retryJob = latest && ['failed', 'request-unknown'].includes(latest.status) ? latest : null;
   if (!attempt && latest && ['queued', 'running'].includes(latest.status)) attempt = { operationId: latest.operationId, jobId: latest.jobId, phase: 'checking' };
@@ -157,6 +167,15 @@ async function checkAttempt() {
   }
   updateControls();
 }
+$('fill-missing').onclick = async event=>{
+  if(!event.isTrusted||busy||!paperId||!confirm('本次会向已配置的模型发送本篇文献文本，可能收费。若旧任务结果未知，请先核对账单。继续补齐缺失信息？'))return;
+  busy=true;updateControls();status('正在补齐摘要与书目…');
+  try{
+    const {job}=await api('/enrichment/fill',{paperId,features:['summary','name'],confirmCosts:true,operationId:crypto.randomUUID()});
+    await load();notify('dpr:paper-details-updated');
+    status(job.reason||({done:'已补齐。',skipped:'已有信息，无需补齐。','needs-review':'已生成，请核对书目。'})[job.status]||'请查看任务状态。');
+  }catch(error){status(error.message,'error');}finally{busy=false;updateControls();}
+};
 $('generate-summary').onclick = event => {
   if (event?.isTrusted !== true) return;
   return action(async () => {

@@ -81,7 +81,8 @@ test('automatic enqueue receipts preserve exact PID, CID and source signature at
   const begin = source.indexOf('const enqueueChecked = ') + 'const enqueueChecked = '.length, end = source.indexOf('    const automation =', begin);
   const ref = { paperId: '11111111-1111-4111-8111-111111111111', collectionId: '22222222-2222-4222-8222-222222222222', topic: 'Parent/Child', name: 'Paper', sourceSignature: 'a'.repeat(64) };
   const queue = { rows: [], snapshot() { return { items: this.rows }; }, enqueue(rows) { this.rows = rows.map((row, i) => ({ ...row, id: 'job-' + i, status: 'queued' })); return { added: this.rows.map(row => row.id) }; } };
-  const context = { requireQueue: () => queue, safeLibraryRef: () => ref, translationHealth: async () => ({ state: 'missing' }), sourceFingerprint: async () => ref.sourceSignature, ManageError: Error };
+  const {languagePair:requestedLanguages,targets} = await import('../dist/translation-languages.js');
+  const context = { requestedLanguages,targets,requireQueue: () => queue, safeLibraryRef: () => ref, translationHealth: async () => ({ state: 'missing',sourceLang:'en' }), sourceFingerprint: async () => ref.sourceSignature, ManageError: Error };
   vm.runInNewContext('this.enqueue = ' + source.slice(begin, end), context);
   const receipt = await context.enqueue([ref], false, { authorize: () => true });
   assert.equal(receipt.enqueued[0].paperId, ref.paperId); assert.equal(receipt.enqueued[0].collectionId, ref.collectionId); assert.equal(receipt.enqueued[0].sourceSignature, ref.sourceSignature);

@@ -1,4 +1,4 @@
-// Independent, bounded tldraw document snapshots. Never open the PDF for writing.
+// Bounded vector snapshots, including legacy documents. Never open the PDF for writing.
 import { constants } from 'node:fs';
 import { lstat, open, rename, unlink } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, resolve } from 'node:path';

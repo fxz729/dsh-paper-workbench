@@ -4,7 +4,7 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, realpath, rename, unlink } from 'node:fs/promises';
 import { resolve, join, isAbsolute } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { requestPaperEnrichment, parseEnrichmentResponse, proposePaperName, MAX_INPUT_CHARS, EnrichmentError, enrichmentFailureReason } from './paper-enrichment.js';
+import { enrichmentPreferences, requestPaperEnrichment, parseEnrichmentResponse, proposePaperName, MAX_INPUT_CHARS, EnrichmentError, enrichmentFailureReason } from './paper-enrichment.js';
 const HASH = /^[a-f0-9]{64}$/;
 const MANUAL_SUMMARY = 'manual-summary';
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -38,7 +38,8 @@ function defaults() { return {format:'dpr-enrichment-queue',version:1,revision:0
 function validate(s) {
   if (!keys(s,['format','version','revision','automation','plans','jobs','ingests']) || s.format !== 'dpr-enrichment-queue' || s.version !== 1 || !Number.isSafeInteger(s.revision) || s.revision < 0 || !plain(s.automation)) fail('invalid');
   const a=s.automation;
-  if (!keys(a,['revision','autoSummary','autoName','epoch','watermark']) || !(a.revision === null || HASH.test(a.revision)) || typeof a.autoSummary !== 'boolean' || typeof a.autoName !== 'boolean' || !Number.isSafeInteger(a.epoch) || a.epoch < 0 || !Number.isSafeInteger(a.watermark) || a.watermark < 0) fail('invalid');
+  if (!keys(a,['revision','autoSummary','autoName','epoch','watermark','preferences']) || !(a.revision === null || HASH.test(a.revision)) || typeof a.autoSummary !== 'boolean' || typeof a.autoName !== 'boolean' || !Number.isSafeInteger(a.epoch) || a.epoch < 0 || !Number.isSafeInteger(a.watermark) || a.watermark < 0) fail('invalid');
+  if(a.preferences!==undefined)try{enrichmentPreferences(a.preferences);}catch{fail('invalid');}
   if (!Array.isArray(s.plans) || s.plans.length > 4000 || !Array.isArray(s.jobs) || s.jobs.length > 2000 || !Array.isArray(s.ingests) || s.ingests.length > 4000) fail('invalid');
   const plans=new Set(),ops=new Set(),jobs=new Set();
   for (const p of s.plans) {
@@ -72,7 +73,7 @@ export function createEnrichmentService(options) {
   if (typeof storageDir !== 'string' || !isAbsolute(storageDir) || ![resolvePaper,readText,readMetadata,writeCandidate,applyCandidate,renamePaper,resolveEndpoint,getIngestSeq,authorize,withPolicyFence,request,now].every(f=>typeof f==='function')) fail('invalid');
   const root=resolve(storageDir),file=join(root,'.dpr-enrichment-queue.json'),lockPath=file+'.lock';
   let initialized=false,stopped=false,revocation=0,pendingPolicyChanges=0;
-  const active=new Set(),controllers=new Set();
+  const active=new Set(),controllers=new Set(),fillProofs=new WeakSet(),filling=new Set();
   const timestamp=()=>{const value=now();const date=new Date(value);if(!Number.isFinite(date.getTime()))fail('invalid');return date.toISOString();};
   async function regular(path,optional=false) {
     try {const st=await lstat(path);if(st.isSymbolicLink() || !st.isFile() || st.nlink !== 1)fail('invalid');return st;}
@@ -124,7 +125,7 @@ export function createEnrichmentService(options) {
   }
   function ready() {if(!initialized)fail('invalid');if(stopped)fail('stopped');}
   async function state() {ready();try{return (await load()).state;}catch(e){throw safeError(e);}}
-  async function authority(proof,context) {if(stopped || await authorize(proof,copy(context))!==true)fail('forbidden');}
+  async function authority(proof,context) {if(stopped || (!fillProofs.has(proof) && await authorize(proof,copy(context))!==true))fail('forbidden');}
   async function context(paperId) {
     if(!UUID.test(paperId))fail('invalid');
     const ref=copy(await resolvePaper({paperId}));
@@ -144,9 +145,9 @@ export function createEnrichmentService(options) {
     const policy=(await state()).automation,ctx=await context(input.paperId);
     if(manual && input.expectedRevision!==ctx.metadata.revision)fail('conflict');
     const features=manual ? input.features : input.features.filter(f=>f!=='summary' || ctx.metadata.summary.text.trim()==='');
-    const proposal=features.includes('name')?proposePaperName(ctx.metadata.bibliography):{name:null};
+    const proposal=features.includes('name')?proposePaperName(ctx.metadata.bibliography,{preferences:policy.preferences}):{name:null};
     const requestFeatures=features.filter(f=>f!=='name' || !proposal.name);
-    const p={planId:randomUUID(),paperId:input.paperId,features,requestFeatures,sourceSignature:ctx.sourceSignature,metadataRevision:ctx.metadata.revision,endpointSignature:ctx.signature,locationSignature:location(ctx.ref),model:ctx.model,inputChars:Math.min(ctx.text.length,MAX_INPUT_CHARS),maxOutputTokens:2048,policyEpoch:policy.epoch,localName:proposal.name || null,costNotice:requestFeatures.length?'将向已配置模型发送文献文本并产生API费用；本次计划尚未发送':'本次可使用本地信息，无API请求',createdAt:timestamp()};
+    const p={planId:randomUUID(),paperId:input.paperId,features,requestFeatures,sourceSignature:ctx.sourceSignature,metadataRevision:ctx.metadata.revision,endpointSignature:ctx.signature,locationSignature:location(ctx.ref),model:ctx.model,inputChars:Math.min(ctx.text.length,MAX_INPUT_CHARS),maxOutputTokens:4096,policyEpoch:policy.epoch,localName:proposal.name || null,costNotice:requestFeatures.length?'将向已配置模型发送文献文本并产生API费用；本次计划尚未发送':'本次可使用本地信息，无API请求',createdAt:timestamp()};
     if(manual)p.intent=MANUAL_SUMMARY;
     await transaction(s=>{if(s.automation.epoch!==policy.epoch)fail('conflict');if(s.plans.length>=4000)fail('invalid');s.plans.push(p);});return publicPlan(p);
   }
@@ -170,20 +171,22 @@ export function createEnrichmentService(options) {
       const beforeApply=await context(job.paperId);
       const stillValid=consistent(planData,beforeApply,s.automation,false) && authorized();
       const manual=planData.intent===MANUAL_SUMMARY && !job.automatic;
-      const allowedSources=manual ? ['empty','api','manual','model'] : ['empty','api'];
-      const canApply=valid && stillValid && metadataStable && (job.automatic || manual) && allowedSources.includes(beforeApply.metadata.summary.source) && candidate?.candidate?.baseRevision===planData.metadataRevision && beforeApply.metadata.revision===candidate?.revision;
+      const allowedSources=(manual||fillProofs.has(proof)&&!Object.hasOwn(patch,'summaryText')) ? ['empty','api','manual','model'] : ['empty','api'];
+      const canApply=valid && stillValid && metadataStable && (job.automatic || manual || fillProofs.has(proof)) && allowedSources.includes(beforeApply.metadata.summary.source) && candidate?.candidate?.baseRevision===planData.metadataRevision && beforeApply.metadata.revision===candidate?.revision;
       let applied;
       if(canApply && authorized()) {
         if(manual)await authority(proof,{action:job.retryOf?'retry':'run',...(job.retryOf?{jobId:job.retryOf}:{}),paperId:job.paperId,planId:planData.planId,operationId:job.operationId,features:job.features,...intentScope(planData)});
         applied=await applyCandidate(beforeApply.ref,{revision:candidate.revision,operationId:job.operationId},{authorize:authorized,sourceSignature:planData.sourceSignature,allowedSources,...intentScope(planData)});
         finalStatus='done';
       }
-      const beforeRename=job.automatic && job.features.includes('name')?await context(job.paperId):null;
+      if(proposedName&&result.bibliography&&s.automation.preferences)proposedName=proposePaperName(result.bibliography,{preferences:s.automation.preferences}).name;
+      const shouldRename=job.automatic && job.features.includes('name') && s.automation.preferences?.rename!==false;
+      const beforeRename=shouldRename?await context(job.paperId):null;
       const renameValid=beforeRename && consistent(planData,beforeRename,s.automation,false) && beforeRename.metadata.revision===(applied?.revision ?? candidate?.revision ?? latest.metadata.revision);
-      if(job.automatic && job.features.includes('name') && valid && stillValid && renameValid && metadataStable && proposedName && result.namingReady===true && authorized()) {
+      if(shouldRename && valid && stillValid && renameValid && metadataStable && proposedName && result.namingReady===true && authorized()) {
         await renamePaper(beforeRename.ref,{name:proposedName,expectedLocationRevision:beforeRename.ref.locationRevision,operationId:job.operationId+'-rename',sourceSignature:planData.sourceSignature,authorize:authorized});
         if(!job.features.includes('summary') || canApply)finalStatus='done';
-      } else if(job.features.includes('name')) finalStatus='needs-review';
+      } else if(job.features.includes('name') && (shouldRename||!proposedName||!applied)) finalStatus='needs-review';
       if(!job.features.length)finalStatus='skipped';
       const bibliographyIssue=Array.isArray(result.reviewReasons)?['bibliography-shape','bibliography-missing'].find(reason=>result.reviewReasons.includes(reason)):null;
       if(applied&&job.features.includes('name')&&bibliographyIssue)current.reason='['+bibliographyIssue+'] 摘要已保存；书目待核对，文件名保持不变';
@@ -209,7 +212,7 @@ export function createEnrichmentService(options) {
           await authority(proof,{action:job.automatic?'automatic':job.retryOf?'retry':'run',...(job.retryOf?{jobId:job.retryOf}:{}),paperId:job.paperId,planId:p.planId,operationId:job.operationId,features:job.features,policyEpoch:job.policyEpoch,...intentScope(p)});
           const fresh=await context(job.paperId);
           if(!consistent(p,fresh,s.automation) || !autoAllowed(job,s.automation) || stopped || revocation!==localGeneration)fail('conflict');
-          const promise=Promise.resolve(request({endpoint:fresh.endpoint,text:fresh.text,features:p.requestFeatures,signal:controller.signal}));
+          const promise=Promise.resolve(request({endpoint:fresh.endpoint,text:fresh.text,features:p.requestFeatures,preferences:s.automation.preferences,signal:controller.signal}));
           // Attach immediately while releasing the local journal lock, not while holding a network wait.
           promise.catch(()=>{});return {promise};
         });
@@ -271,8 +274,10 @@ export function createEnrichmentService(options) {
         if(!Number.isSafeInteger(watermark)||watermark<0)fail('invalid');
         return transaction(s=>{
           if(s.automation.revision!==expected)fail('conflict');
-          if(s.automation.autoSummary===input.autoSummary && s.automation.autoName===input.autoName)return copy(s.automation);
-          const next={revision:null,autoSummary:input.autoSummary,autoName:input.autoName,epoch:s.automation.epoch+1,watermark};next.revision=hash(JSON.stringify([next,randomUUID()]));s.automation=next;
+          let preferences=s.automation.preferences;
+          if(input.preferences!==undefined)try{preferences=enrichmentPreferences(input.preferences);}catch{fail('invalid');}
+          if(s.automation.autoSummary===input.autoSummary && s.automation.autoName===input.autoName && JSON.stringify(preferences)===JSON.stringify(s.automation.preferences))return copy(s.automation);
+          const next={revision:null,autoSummary:input.autoSummary,autoName:input.autoName,epoch:s.automation.epoch+1,watermark,...(preferences?{preferences}:{})};next.revision=hash(JSON.stringify([next,randomUUID()]));s.automation=next;
           for(const j of s.jobs)if(j.automatic && j.status==='queued'){j.status='skipped';j.reason='自动规则已变化，请重新明确确认';}
           return copy(next);
         });
@@ -313,10 +318,31 @@ export function createEnrichmentService(options) {
     if(input.confirmCosts!==true)fail('forbidden');await authority(proof,{action:'retry',jobId:old.jobId,paperId:old.paperId,operationId:input.operationId,features:old.features,...scope});
     const p=await plan({paperId:old.paperId,features:old.features,...scope});return begin({planId:p.planId,operationId:input.operationId,confirmCosts:true,...scope},proof,null,old.jobId);
   }
+  async function fillMissing({paperId,features,operationId,confirmCosts},proof) {
+    if(confirmCosts!==true||!featureList(features)||!UUID.test(paperId)||!UUID.test(operationId))fail('invalid');
+    await authority(proof,{action:'fill',paperId,operationId,features});
+    if(filling.has(paperId))fail('conflict');
+    filling.add(paperId);
+    try {
+      const current=await state();
+      const repeated=current.jobs.find(x=>x.operationId===operationId);
+      if(repeated){if(repeated.paperId!==paperId)fail('conflict');return publicJob(repeated);}
+      if(current.jobs.some(j=>j.paperId===paperId && ['running','queued'].includes(j.status)))fail('conflict');
+      const m=await readMetadata(await resolvePaper({paperId}));
+      const missing=features.filter(k=>k==='name'?!Object.values(m.bibliography||{}).some(Boolean):!m.summary?.text?.trim());
+      if(!missing.length)return {status:'skipped',paperId};
+      const p=await plan({paperId,features:missing});
+      if(p.metadataRevision!==m.revision)fail('conflict');
+      const ticket={};
+      fillProofs.add(ticket);
+      try{return await begin({planId:p.planId,operationId,confirmCosts:true},ticket);}
+      finally{fillProofs.delete(ticket);}
+    }finally{filling.delete(paperId);}
+  }
   async function initialize() {
     if(initialized)return getAutomation();
     try{await mkdir(root,{recursive:true});await realpath(root);await transaction(s=>{for(const j of s.jobs)if(['queued','running'].includes(j.status) && (!j.owner || !alive(j.owner.pid))){j.status=j.sent?'request-unknown':'failed';j.reason='先前任务中断，请核对后明确重试';delete j.owner;}});initialized=true;return getAutomation();}catch(e){throw safeError(e);}
   }
   async function stop() {stopped=true;revocation++;for(const c of controllers)c.abort();await Promise.allSettled([...active]);}
-  return {initialize,plan,run:(args,authorization)=>begin(args,authorization),jobs,retry,getAutomation,setAutomation,admitNew,stop};
+  return {initialize,plan,fillMissing,run:(args,authorization)=>begin(args,authorization),jobs,retry,getAutomation,setAutomation,admitNew,stop};
 }

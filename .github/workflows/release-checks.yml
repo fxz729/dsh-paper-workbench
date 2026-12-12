@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -19,9 +21,11 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
       - run: npm run test:library
+      - run: npm run check:public
       - run: npm run check:package
       - run: npm run pack:release
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
         with:
           name: dsh-paper-workbench-package
           path: release/*

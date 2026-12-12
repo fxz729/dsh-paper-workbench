@@ -53,6 +53,7 @@ function catalogRef(dataDir, args, catalog) {
     if (!matches.size) throw new CatalogError('not-found');
     return catalog.resolvePaper({ paperId: [...matches][0] });
 }
+import { dataLocation } from './library-location.js';
 import { homedir } from 'node:os';
 // 破坏性原语与回收站实现（我们的加固层）：适配器只做「复用 #4 边界层 + 翻译签名/返回形状」，
 // 真正的删除/改名永远只有 library-manage 一份实现。
@@ -71,11 +72,10 @@ export function dshHome(env = process.env) {
     return fromEnv || join(homedir(), '.dsh');
 }
 /** 解析数据目录：显式配置 > 环境变量 > 默认 ~/.dsh-paper-reader/data */
-export function resolveDataDir(configured) {
-    const dir = configured ?? process.env['DSH_PAPER_READER_DATA'] ?? join(homedir(), '.dsh-paper-reader', 'data');
-    const abs = resolve(dir);
-    mkdirSync(abs, { recursive: true });
-    return abs;
+export function resolveDataDir(configured, home = dshHome()) {
+    const { path, previous } = dataLocation(configured, home);
+    if (!previous.length) mkdirSync(path, { recursive: true });
+    return path;
 }
 /** 列出专题（一级子目录，跳过隐藏目录）。 */
 export function listTopics(dataDir) {

@@ -42,6 +42,7 @@ export function createPaperRuntime(dataDir, config = {}, adapters = {}) {
         const actions = { run: 'run_enrichment', retry: 'run_enrichment', 'set-automation': 'set_automation' };
         if (proof.action !== context.action && proof.action !== actions[context.action]) return false;
         if (proof.paperId !== undefined && proof.paperId !== context.paperId) return false;
+        if (context.action === 'fill') return fromUi && proof.confirmCosts===true && proof.operationId===context.operationId && proof.paperId===context.paperId && JSON.stringify(proof.features)===JSON.stringify(context.features);
         if (context.action === 'run') return typeof proof.planId === 'string' && proof.planId === context.planId && typeof proof.operationId === 'string' && proof.operationId === context.operationId;
         if (context.action === 'retry') return typeof proof.jobId === 'string' && proof.jobId === context.jobId && typeof proof.operationId === 'string' && proof.operationId === context.operationId;
         if (context.action === 'set-automation') {
@@ -136,7 +137,7 @@ export function createPaperRuntime(dataDir, config = {}, adapters = {}) {
         setSessionInspector(inspector) { open(); if (typeof inspector !== 'function') throw new CatalogError('invalid'); sessionInspector = inspector; },
         get enrichment() { return enrichment; },
         async endpointInfo() {
-            const resolved = adapters.resolveEndpoint ? { endpoint: await adapters.resolveEndpoint(), source: 'profile' } : await resolveTranslateEndpoint(config.translate);
+            const resolved = adapters.resolveEndpoint ? { endpoint: await adapters.resolveEndpoint(), source: 'profile' } : await resolveTranslateEndpoint(config.translate, adapters.translateConfigHome || adapters.config?.translateConfigHome || config.translateConfigHome || config.dshHome || root);
             return { model: sanitizeDetail(String(resolved.endpoint.model || ''), resolved.endpoint.apiKey).slice(0, 500), source: resolved.source, hasApiKey: Boolean(resolved.endpoint.apiKey) };
         },
         recordToolIntent(exec) { open(); sweepProofs(); tools.set(exec.token, intentFrom(exec)); return true; },
@@ -186,7 +187,7 @@ export function createPaperRuntime(dataDir, config = {}, adapters = {}) {
             resolvePaper: locator => catalog.resolvePaper(locator),
             getIngestSeq: () => catalog.snapshot().ingestSeq,
             withPolicyFence: async fn => { if (!observerReady) throw new CatalogError('not-ready'); return observer.withPolicyFence(fn); },
-            resolveEndpoint: adapters.resolveEndpoint || (async () => (await resolveTranslateEndpoint(config.translate)).endpoint),
+            resolveEndpoint: adapters.resolveEndpoint || (async () => (await resolveTranslateEndpoint(config.translate, adapters.translateConfigHome || adapters.config?.translateConfigHome || config.translateConfigHome || config.dshHome || root)).endpoint),
             readText: adapters.readText || (ref => taskRaw(ref.paperId, async current => {
                 const before = await sourceFingerprint(current);
                 if (!before) throw new CatalogError('source-changed', 409);
@@ -208,7 +209,7 @@ export function createPaperRuntime(dataDir, config = {}, adapters = {}) {
                     && candidate?.sourceSignature === authority.sourceSignature;
                 if (authority.intent === 'manual-summary' && !manual
                     || authority.sourceSignature && candidate?.sourceSignature !== authority.sourceSignature) throw new CatalogError('conflict');
-                if (!(manual ? ['empty', 'api', 'manual', 'model'] : ['empty', 'api']).includes(value.summary.source)
+                if (!((manual || candidate && !Object.hasOwn(candidate,'summaryText')) ? ['empty', 'api', 'manual', 'model'] : ['empty', 'api']).includes(value.summary.source)
                     || value.revision !== patch.revision || !candidate || candidate.operationId !== patch.operationId
                     || candidate.expectedRevision !== candidate.baseRevision) throw new CatalogError('conflict');
                 if (authority.authorize && !authority.authorize()) denied();

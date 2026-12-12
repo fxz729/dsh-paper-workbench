@@ -27,7 +27,7 @@ function preferredProvider(config) {
 }
 export async function readTranslateConfig(home = dshHome()) {
     const config = await load(home);
-    const provider = config && preferredProvider(config);
+    const provider = config?.providers.some(item=>item.enabled) ? preferredProvider(config) : null;
     if (!provider) return null;
     const { baseUrl, model, apiKey, concurrency } = provider;
     return { baseUrl, model, apiKey, concurrency };

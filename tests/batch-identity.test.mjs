@@ -18,6 +18,8 @@ async function fixture(t,{legacy=false,queue:initialQueue,pending=[]}={}){
  page.on('pageerror',error=>errors.push(error.message));t.after(()=>assert.deepEqual(errors,[]));
  const automation=()=>({globalEnabled,collectionEnabledTopics:legacy?[...enabledTopics]:(library.collections||[]).filter(c=>enabledIds.has(c.collectionId)).map(c=>c.segments.join('/')),enabledTopics:legacy?[...enabledTopics]:(library.collections||[]).filter(c=>globalEnabled||enabledIds.has(c.collectionId)).map(c=>c.segments.join('/')),pending,watching:globalEnabled||(legacy?!!enabledTopics.size:!!enabledIds.size)});
  await page.route('**/*',async route=>{const req=route.request(),url=new URL(req.url()),json=(data,status=200)=>route.fulfill({status,json:data});
+  if(url.pathname==='/paper-reader/vendor/workbench-theme.js')return route.fulfill({contentType:'text/javascript',body:fs.readFileSync(new URL('../reader/vendor/workbench-theme.js',import.meta.url),'utf8')});
+  if(url.pathname==='/paper-reader/vendor/chat-context.js')return route.fulfill({contentType:'text/javascript',body:fs.readFileSync(new URL('../reader/vendor/chat-context.js',import.meta.url),'utf8')});
   if(url.pathname==='/batch')return route.fulfill({contentType:'text/html',body:html.replace('__DPR_UI_CSRF__','fixture-page-capability')});
   if(req.method()==='POST'){const body=req.postDataJSON();posts.push({path:url.pathname,body,headers:req.headers()});
    if(url.pathname.endsWith('/automation')){

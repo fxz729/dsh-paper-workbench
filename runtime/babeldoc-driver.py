@@ -629,7 +629,9 @@ def prepare_ocr_input(args, output_dir, tessdata=None):
             return None
 
         tessdata = tessdata or Path(__file__).with_name("tessdata")
-        if not (tessdata / "eng.traineddata").is_file():
+        lang = {"en":"eng", "zh":"chi_sim", "ja":"jpn", "ko":"kor", "fr":"fra",
+                "de":"deu", "es":"spa"}.get(getattr(args, "lang_in", "en").split("-")[0].lower())
+        if not lang or not (tessdata / f"{lang}.traineddata").is_file():
             raise OcrInputError("ocr-required")
 
         emit({"kind": "ocr", "pages": len(original)})
@@ -640,7 +642,7 @@ def prepare_ocr_input(args, output_dir, tessdata=None):
                 for page in original:
                     dpi = min(220, int(4096 * 72 / max(page.rect.width, page.rect.height)))
                     image = page.get_pixmap(dpi=max(1, dpi), colorspace=pymupdf.csRGB)
-                    ocr = image.pdfocr_tobytes(language="eng", tessdata=str(tessdata))
+                    ocr = image.pdfocr_tobytes(language=lang, tessdata=str(tessdata))
                     with pymupdf.open("pdf", ocr) as recognized:
                         characters += len(recognized[0].get_text().strip())
                         searchable.insert_pdf(recognized)

@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
 import { matchArtifactName, renamePaper, deletePaper } from '../dist/library-manage.js';
 
 const moduleUrl = new URL('../dist/ink-store.js', import.meta.url).href;
@@ -253,32 +252,21 @@ test('SDK 5.6 base64 draw paths accept finite coordinates and reject encoded NaN
     assert.deepEqual(next.document, withPath(bytes2d, 2));
 });
 
-test('optional actual tldraw SDK document snapshot survives storage and reload', async (t) => {
-    if (!process.env.DPR_INK_SDK_MODULE) { t.skip('set DPR_INK_SDK_MODULE to local tldraw dist-esm/index.mjs for SDK integration'); return; }
-    const sdk = await import(pathToFileURL(process.env.DPR_INK_SDK_MODULE).href);
-    const store = sdk.createTLStore({ shapeUtils: sdk.defaultShapeUtils });
-    t.after(() => store.dispose());
-    store.ensureStoreIsUsable();
-    const page = Object.values(sdk.getSnapshot(store).document.store).find((r) => r.typeName === 'page');
-    for (const type of ['draw', 'highlight', 'geo', 'line', 'arrow', 'text']) {
-        const Util = sdk.defaultShapeUtils.find((util) => util.type === type);
-        const props = new Util({}).getDefaultProps();
-        if (type === 'draw' || type === 'highlight') props.segments = shapeProps(type).segments;
-        if (props.richText) props.richText.content = [{ type: 'paragraph', content: [{ type: 'text', text: '参考 https://example.org/paper' }] }];
-        const record = store.schema.types.shape.create({ id: `shape:real_${type}`, type, parentId: page.id, index: 'a1', props });
-        store.put([record]);
+test('legacy mixed-shape documents preserve their exact data when reopened without an editor SDK', async t=>{
+    const {ref,sidecar}=await fixture(t)
+    const {readInk,writeInk}=await api()
+    const doc=document(),store=doc.pages[1].snapshot.store
+    for(const [i,type] of ['highlight','geo','line','arrow','text'].entries()){
+        const id='shape:legacy_'+type
+        store[id]={...document(type).pages[1].snapshot.store['shape:ink'],id,index:'a'+(i+2)}
     }
-    const snapshot = sdk.getSnapshot(store).document;
-    const { ref } = await fixture(t);
-    const { readInk, writeInk } = await api();
-    const doc = { pages: { '1': { width: 612, height: 792, rotation: 0, snapshot } } };
-    const saved = await writeInk(ref, { revision: null, document: doc });
-    assert.deepEqual(await readInk(ref), saved);
-    const reloaded = sdk.createTLStore({ shapeUtils: sdk.defaultShapeUtils });
-    t.after(() => reloaded.dispose());
-    sdk.loadSnapshot(reloaded, { document: saved.document.pages['1'].snapshot });
-    assert.deepEqual(sdk.getSnapshot(reloaded).document, snapshot);
-});
+    const raw=JSON.stringify({version:1,document:doc})
+    await writeFile(sidecar,raw)
+    const before=await readInk(ref)
+    assert.deepEqual(before.document,doc)
+    await writeInk(ref,before)
+    assert.deepEqual((await readInk(ref)).document,doc)
+})
 
 test('invalid and missing PDF paths return scrubbed errors without creating files', async (t) => {
     const { readInk, writeInk } = await api();

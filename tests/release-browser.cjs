@@ -17,10 +17,11 @@ async function run(){
   page=await context.newPage();page.setDefaultTimeout(12000);page.setDefaultNavigationTimeout(20000);page.on('pageerror',e=>report.pageErrors.push(String(e.message).slice(0,200)));
   await check('self-authored-three-page-PDF-and-production-reader',async()=>{
    await page.goto(fixture.origin+'/demo');const reader=page.frameLocator('#demo-reader');await reader.locator('#page-total').filter({hasText:'/ 3'}).waitFor();await reader.locator('#pdf-pages .page canvas').first().waitFor();await page.locator('[data-dpr-library-kind="paper"]').filter({hasText:'阅读工作流'}).waitFor();
-   await reader.locator('#dock-reader-native > summary').click();
-   await reader.locator('.dpr-ink-status').filter({hasText:'未启用'}).waitFor();
-   await reader.locator('#dock-reader-native > summary').click();
-   assert.equal(await reader.locator('#pdf-pages .page').count(),3);await shot('workbench.png');return {pdfPages:3,productionTree:true,inkUnlicensed:true};
+   await reader.locator('.dpr-ink-toggle').click();
+   await reader.locator('#dpr-pdf-toolbar').waitFor();
+   assert.equal(await reader.locator('.dpr-ink-license,[data-reader-set=ink]').count(),0);
+   await reader.locator('.dpr-ink-toggle').click();
+   assert.equal(await reader.locator('#pdf-pages .page').count(),3);await shot('workbench.png');return {pdfPages:3,productionTree:true,libraryAnnotations:true};
   });
   await check('dock-fullscreen-keeps-the-PDF-and-compact-controls',async()=>{
    const dock=await context.newPage();
@@ -60,17 +61,17 @@ async function run(){
     const chromeHeight=await frame.locator('#main').evaluate(el=>el.getBoundingClientRect().top);
     assert.ok(chromeHeight<=72,'collapsed tool rail should keep the PDF close to the top: '+chromeHeight);
     await frame.locator('.dpr-ink-toggle').filter({hasText:'展开笔记工具'}).click();
-    await frame.locator('#dpr-ink-body').waitFor();
+    await frame.locator('#dpr-pdf-toolbar').waitFor();
     assert.equal(await dock.evaluate(()=>localStorage.getItem('dpr.reader.notes-expanded')),'1');
     await frame.locator('.dpr-ink-toggle').filter({hasText:'收起笔记工具'}).click();
-    await frame.locator('#dpr-ink-body').waitFor({state:'hidden'});
-    await frame.locator('#dock-reader-native > summary').click();
-    await frame.locator('#annotation-tool').waitFor();
-    await frame.locator('#dock-reader-native > summary').click();
-    await frame.locator('#annotation-tool').waitFor({state:'hidden'});
-    await frame.locator('.dpr-ink-more > summary').click();
-    await frame.locator('.dpr-ink-save').waitFor();
-    await frame.locator('.dpr-ink-more > summary').click();
+    await frame.locator('#dpr-pdf-toolbar').waitFor({state:'hidden'});
+    await frame.locator('#annotation-open').click();
+    await frame.locator('#annotation-panel').waitFor();
+    await frame.locator('#annotation-close').click();
+    await frame.locator('#annotation-panel').waitFor({state:'hidden'});
+    await frame.locator('.dpr-ink-toggle').click();
+    await frame.locator('#dpr-pdf-toolbar').waitFor();
+    await frame.locator('.dpr-ink-toggle').click();
     assert.equal(await frame.locator('#main').evaluate(el=>el.getBoundingClientRect().top),chromeHeight);
     await frame.locator('#dock-reader-more > summary').click();
     await frame.locator('#details-open').waitFor();
@@ -106,9 +107,9 @@ async function run(){
    try{
     p.setDefaultTimeout(4500);
     const b=fixture.runtime.catalog.listPapers().find(row=>row.paperId!==fixture.paperId).paperId;
-    await open(b);await p.locator('#dpr-ink-body').waitFor({state:'hidden'});
-    await p.locator('.dpr-ink-toggle').click();await p.locator('#dpr-ink-body').waitFor();
-    await open(fixture.paperId);await p.locator('#dpr-ink-body').waitFor();
+    await open(b);await p.locator('#dpr-pdf-toolbar').waitFor({state:'hidden'});
+    await p.locator('.dpr-ink-toggle').click();await p.locator('#dpr-pdf-toolbar').waitFor();
+    await open(fixture.paperId);await p.locator('#dpr-pdf-toolbar').waitFor();
     await p.locator('.dpr-ink-toggle').click();await p.reload();await p.locator('.dpr-ink-toggle[aria-expanded=false]').waitFor();
     await p.locator('#pdf-pages .page canvas').first().waitFor();
     await p.locator('#page-input').fill('1');await p.locator('#page-input').press('Enter');
@@ -147,13 +148,13 @@ async function run(){
     await menu();
     for(const width of [360,410,430,530,531,550,568,575,720,800,801,1100]){
       await p.setViewportSize({width,height:730});
-      await p.waitForFunction(t=>!!document.querySelector('.dpr-ink-compact')===t,width<=800);
+      await p.waitForFunction(w=>innerWidth===w,width);
       for(const font of [13,14,16]){
         const fits=await p.evaluate(size=>{
          document.documentElement.style.setProperty('--reader-font',size+'px');
          document.querySelector('#page-total').textContent='/ 1200';
-         const rects=['#pager','.dock-reader-zoom','#marks-menu','.dpr-ink-more>summary','#dock-reader-more>summary'].map(sel=>document.querySelector(sel).getBoundingClientRect());
-         return rects.every((r,i)=>r.left>=0&&r.width>5&&r.right<=innerWidth&&Math.abs(r.top-rects[0].top)<7&&(!i||r.left>=rects[i-1].right-1));
+         const rows=[['#pager','.dock-reader-zoom','#marks-menu','#dock-reader-more>summary'],['.dpr-ink-toggle','#dpr-reader-modes','#dpr-pdf-actions']];
+         return rows.every(selectors=>selectors.map(sel=>document.querySelector(sel).getBoundingClientRect()).every((r,i,rects)=>r.left>=0&&r.width>5&&r.right<=innerWidth&&Math.abs(r.top-rects[0].top)<7&&(!i||r.left>=rects[i-1].right-1)));
         },font);assert.ok(fits,'Toolbar overflow at '+width+' / '+font);
       }
     }

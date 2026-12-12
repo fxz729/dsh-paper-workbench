@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta name="dpr-annotations" content="__DPR_ANNOTATIONS__">
-<meta charset="utf-8">
+<meta charset="utf-8"><script src="/paper-reader/vendor/workbench-theme.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="dpr-ui-csrf" content="__DPR_UI_CSRF__">
 <title>文献工作台</title>
@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/paper-reader/vendor/katex.min.css">
 <script src="/paper-reader/vendor/katex.min.js"></script>
 <script src="/paper-reader/reader-sync.js"></script>
+<script src="/paper-reader/vendor/pdf-selection.js?v=__DPR_VERSION__"></script>
 <style>
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --border: #e2e5ea; --text: #24292f;
@@ -82,6 +83,10 @@
   #bar #reader-menu-close { border: 0; border-radius: 4px; padding: 2px 6px; background: transparent; color: inherit; cursor: pointer; font-size: 14px; }
   [data-reader-menu-group] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; padding: 9px 0; border-top: 1px solid var(--reader-menu-line); }
   [data-reader-menu-group] > h3 { grid-column: 1/-1; margin: 0 0 3px; font: 600 12px Georgia,'Songti SC',serif; color: var(--reader-menu-accent); letter-spacing: .08em; }
+  #bar .edition-language {display:grid;gap:4px;min-width:0;padding:0 2px 5px;font-size:12px;color:var(--text-2)}
+  #bar .edition-language select {width:100%;min-width:0;color:var(--text);background:var(--panel);padding:6px;font:inherit;border:1px solid var(--reader-menu-line);border-radius:6px}
+  #bar .edition-language select:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+  #bar #edition-note {grid-column:1/-1;font-size:12px;color:var(--text-2);line-height:1.5;white-space:normal;padding:0 3px}
   #bar [data-reader-menu-group] > button { display: flex; align-items: center; justify-content: flex-start; gap: 7px; min-width: 0; max-width: 100%; min-height: 32px; height: auto; padding: 5px 7px; border: 1px solid transparent; border-radius: 5px; font-size: 0; white-space: normal; color: inherit; background: transparent; text-align: left; }
   #bar [data-reader-menu-group] > button::after { content: attr(aria-label); font: 12px/1.5 'Segoe UI','PingFang SC',sans-serif; overflow-wrap: anywhere; }
   #bar [data-reader-menu-group] > button svg { width: 15px; height: 15px; flex: none; }
@@ -151,7 +156,8 @@
   }
   .textLayer .markedContent { display: contents; }
   .textLayer ::selection { background: rgba(22,93,255,.3); }
-  .textLayer br::selection { background: transparent; }
+  .textLayer br::selection, .dpr-range-active .textLayer ::selection { background: transparent; }
+  .dpr-precise-range {position:absolute;z-index:1;background:rgba(80,133,209,.29);pointer-events:none;user-select:none;border-radius:1px}
   /* 跳转链接的片段高亮（&q= 引文定位）：常驻不淡出，用户在阅读器里任意点一下即消
      （同代码编辑器的选中高亮语义：消失由用户触发，不由计时器触发） */
   .textLayer span.dpr-hl { background: rgba(255,196,0,.45); border-radius: 2px; }
@@ -434,6 +440,17 @@ html body #bar:has(#dock-reader-more) :is(.dock-reader-navigation,.dpr-ink-actio
 #marks-pop article{padding:7px 0;border-top:1px solid var(--border)}
 #marks-pop article p{margin:1px 6px 6px;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;max-height:145px;overflow:auto}
 #marks-pop #marks-undo,#marks-pop #clips-undo {color:var(--accent)}
+#ask-pop{width:min(346px,calc(100vw - 16px));padding:9px 11px 10px;max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box;box-shadow:0 6px 20px rgba(25,32,43,.14)}
+#ask-summary{display:flex;align-items:center;justify-content:space-between;color:var(--text-2);font-size:12px;line-height:18px}
+#ask-cancel{display:grid;place-items:center;background:transparent;border:0;border-radius:5px;color:inherit;cursor:pointer;padding:0;width:22px;height:22px;font-size:18px}
+#ask-quote{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:1px 0 7px;font-size:12.5px;line-height:18px}
+#ask-input{display:block;line-height:1.5;min-height:33px;max-height:108px;field-sizing:content;box-sizing:border-box;background:var(--panel);color:var(--text)}
+#ask-input:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+#ask-pop #ask-actions{align-items:center;justify-content:flex-start;gap:3px;margin-top:7px}
+#ask-pop #ask-actions button{font:inherit;font-size:13px;line-height:18px;padding:4px 8px;white-space:nowrap;margin:0;cursor:pointer}
+#ask-pop :is(#ask-copy,#ask-clip,#ask-translate){border:0;color:var(--text);background:transparent}
+#ask-pop :is(#ask-cancel,#ask-copy,#ask-clip,#ask-translate):hover{background:var(--accent-soft)}
+#ask-pop #ask-actions #ask-send{margin-left:auto;min-height:28px;background:var(--accent);color:var(--accent-ink,#fff)}
 #ask-clip{cursor:pointer;color:var(--accent);border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:var(--panel);font:inherit;font-size:13px}
 </style></head>
 <body>
@@ -451,7 +468,7 @@ html body #bar:has(#dock-reader-more) :is(.dock-reader-navigation,.dpr-ink-actio
        状态换图标（sync / syncOff，与 mode-toggle 的 paged/scroll 同法）+ title 里 zh/en 说明状态；
        与设置面板里的同一项共用 dpr.syncScroll 键、互相同步。 -->
   <button id="sync-toggle" class="tbtn" title="同步滚动 / Sync scroll：开（两列一起滚，点击关闭）" style="display:none" data-icon="sync"></button>
-  <button id="zh-regen" class="tbtn" title="重新翻译：删除现有译文，用当前端点重跑（换模型后用）" style="display:none" data-icon="regen"></button>
+  <button id="zh-regen" class="tbtn" title="使用当前端点重新翻译，成功后将旧版本和批注归档" style="display:none" data-icon="regen"></button>
   <button id="dl-btn" class="tbtn" title="下载 PDF" style="display:none" data-icon="download"></button>
   <!-- 在文中查找（Ctrl+F）：入口紧挨下载，实际输入条是浮层，不占顶栏宽度 -->
   <button id="find-open" class="tbtn" title="在文中查找（Ctrl+F）" style="display:none" data-icon="search"></button>
@@ -470,7 +487,6 @@ html body #bar:has(#dock-reader-more) :is(.dock-reader-navigation,.dpr-ink-actio
   <button id="zoom-in" class="tbtn" title="放大" data-icon="plus"></button>
   <button id="zoom-fit" class="tbtn">适宽</button>
   <button id="eq-toggle" class="tbtn" title="公式引用（MinerU LaTeX）" data-icon="sigma">公式</button>
-  <span id="ink-actions"></span>
   <span id="ver" title="插件版本">__DPR_VERSION__</span>
 </div>
 
@@ -515,14 +531,14 @@ html body #bar:has(#dock-reader-more) :is(.dock-reader-navigation,.dpr-ink-actio
   </div>
 </div>
 
-<div id="ask-pop">
+<div id="ask-pop" role="group" aria-label="选中文字">
+  <div id="ask-summary"><span id="ask-page"></span><button id="ask-cancel" title="收起（Esc）" aria-label="收起选区面板">×</button></div>
   <div id="ask-quote"></div>
-  <textarea id="ask-input" rows="2" placeholder="围绕选中内容提问…"></textarea>
+  <textarea id="ask-input" aria-label="围绕选中内容提问" rows="1" placeholder="就选中内容提问…"></textarea>
   <div id="ask-actions">
     <button id="ask-copy" style="display:none">复制 LaTeX</button>
     <button id="ask-translate" style="display:none" title="翻译选中内容（含公式时用 MinerU 的 LaTeX 还原）">译</button>
     <button id="ask-clip" title="保存带页码的本机摘录">摘录</button>
-    <button id="ask-cancel">取消</button>
     <button id="ask-send" title="只发送到此篇文献的独立会话">发送到本篇对话</button>
   </div>
 </div>
@@ -602,6 +618,14 @@ function initReaderDismiss() {
     if ($('find-window').classList.contains('on')) { event.preventDefault(); findClose(); }
   });
 }
+const editionLabels = Object.freeze({zh:'中文',en:'英文',ja:'日文',ko:'韩文',de:'德文',fr:'法文',es:'西班牙文'});
+const editionName = () => editionLabels[readerTarget] || '中文';
+const editionKey = () => 'dpr.translation.languages.' + (current?.paperId || readerQuery());
+let readerTarget = 'zh', readerSource = 'auto', editionGeneration = 0, editionChanging = false;
+const editionMode = () => viewMode==='orig' || readerTarget==='zh' ? viewMode : viewMode+'-'+readerTarget;
+function editionVariant(kind) {
+  return (kind==='zh' || kind==='dual') && readerTarget!=='zh' ? kind+'-'+readerTarget : kind;
+}
 function initDockReader() {
   const settings = document.getElementById('cfg-open'); if (settings) settings.hidden = true;
   if (document.getElementById('dock-reader-more')) return;
@@ -626,7 +650,23 @@ function initDockReader() {
   ]) {
     const section = document.createElement('section'); section.dataset.readerMenuGroup = id; section.setAttribute('data-reader-menu-group', id); section.setAttribute('aria-label', label);
     const title = document.createElement('h3'); title.textContent = label; section.appendChild(title);
+    if (id === 'translation') {
+      for (const [field,caption] of [['reader-source','原文语言'],['reader-target','译本语言']]) {
+        const group=document.createElement('label'), select=document.createElement('select');
+        group.className='edition-language';select.id=field;select.setAttribute('aria-label',caption);
+        if (field==='reader-source') select.add(new Option('自动识别','auto'));
+        for (const [code,text] of Object.entries(editionLabels)) select.add(new Option(text,code));
+        group.append(caption,select);section.append(group);
+      }
+      section.querySelector('#reader-source').onchange=event=>{
+        readerSource=event.target.value;disarmRegen();rememberLanguages();updateViewButtons();
+      };
+      section.querySelector('#reader-target').onchange=event=>void switchEdition(event.target.value);
+    }
     for (const [controlId, name] of controls) { const control = $(controlId); if (control) { control.setAttribute('aria-label', name); section.appendChild(control); } }
+    if (id==='translation') {
+      const note=document.createElement('div');note.id='edition-note';note.setAttribute('role','status');section.append(note);
+    }
     panel.appendChild(section);
   }
   panel.appendChild($('status')); panel.appendChild($('ver')); more.appendChild(panel); bar.appendChild(more);
@@ -640,8 +680,11 @@ function initDockReader() {
     Object.assign(panel.style, { position: 'fixed', top: top + 'px', right: '8px', maxHeight: Math.max(32, window.innerHeight - top - 8) + 'px' });
   };
   more.addEventListener('toggle', positionMenu); window.addEventListener('resize', positionMenu);
+  more.addEventListener('toggle',()=>{
+    if(more.open && current && !zhGenerating && !editionChanging) void refreshZhState().catch(()=>{});
+  });
   const tools = document.getElementById('reader-tools');
-  if (tools) { const native = disclosure('dock-reader-native', 'PDF 批注与交互'); const content = document.createElement('div'); while (tools.firstChild) content.appendChild(tools.firstChild); native.appendChild(content); tools.appendChild(native); const strip=document.createElement('section'); strip.id='dpr-annotation-strip'; strip.setAttribute('aria-label','批注工具'); tools.before(strip); strip.append(tools); const ink=document.getElementById('dpr-ink-controls'); if(ink) strip.prepend(ink); }
+  if (tools) { const native = disclosure('dock-reader-native', 'PDF 批注与交互'); const content = document.createElement('div'); while (tools.firstChild) content.appendChild(tools.firstChild); native.appendChild(content); tools.appendChild(native); const strip=document.createElement('section'); strip.id='dpr-annotation-strip'; strip.setAttribute('aria-label','批注工具'); tools.before(strip); strip.append(tools); }
 }
 /* END DOCK READER CONTROLS */
 /* 顶栏图标：统一的 24×24 描边图标集（stroke=currentColor，active/disabled 变色自动跟随按钮）。
@@ -716,7 +759,7 @@ let curPage = 1;
 /* READING POSITION */
 let readingPositionRestoring=false,readingPositionTimer=null,readingRestore=null;
 let lastLocalReadingPosition=null;
-function readingPositionKey(){return current?.paperId?'dpr.reader.position.v1.'+current.paperId+'.'+viewMode:null;}
+function readingPositionKey(){return current?.paperId?'dpr.reader.position.v1.'+current.paperId+'.'+editionMode():null;}
 function readReadingPosition(){
   try{const key=readingPositionKey(),row=key&&JSON.parse(localStorage.getItem(key)||'null');return row&&Number.isInteger(row.page)&&row.page>0&&Number.isFinite(row.ratio)&&row.ratio>=0&&row.ratio<=1&&(!row.left||Number.isFinite(row.left)&&row.left>=0)?row:null;}catch{return null;}
 }
@@ -743,7 +786,7 @@ function restoreReadingPosition(){
 function readerReference() { return window.DprReaderSync.reference(current); }
 function readerQuery() { return new URLSearchParams(readerReference()).toString(); }
 function pdfUrl(variant) {
-  return `/paper-reader/api/pdf?${readerQuery()}${variant ? '&variant=' + variant : ''}`;
+  return `/paper-reader/api/pdf?${readerQuery()}${variant ? '&variant=' + encodeURIComponent(editionVariant(variant)) : ''}`;
 }
 // File annotations and external edits need the current bytes, even when the path hasn't changed.
 function applyCanonicalRef(value) {
@@ -820,6 +863,7 @@ $('details-open').onclick = () => {
 async function openPaper(topic, name, opts = {}) {
   if (!name && !opts.paperId) return;
   invalidateTranslate(); // Invalidate old selection responses before awaiting ink persistence.
+  askSelection=null;askPop.style.display='none';window.DprSelection?.clear();
   saveReadingPosition();
   await window.DprInk?.beforeNavigate?.();
   readingPositionRestoring=true;
@@ -844,7 +888,12 @@ async function openPaper(topic, name, opts = {}) {
   const pathBtn = $('pdf-path');
   pathBtn.textContent = [topic, name + '.pdf'].filter(Boolean).join(' / ');
   pathBtn.title = pathBtn.textContent + '（库内位置，点击复制）'; pathBtn.style.display = '';
-  await refreshZhState();
+  resetEditionWatch();
+  let pair;
+  try { pair=JSON.parse(localStorage.getItem(editionKey())||'null'); } catch {}
+  readerSource=Object.hasOwn(editionLabels,pair?.sourceLang)?pair.sourceLang:'auto';
+  readerTarget=Object.hasOwn(editionLabels,pair?.targetLang)?pair.targetLang:'zh';
+  await refreshZhState({chooseFirst:!pair, opening:true});
   // 恢复该论文上次的视图模式（持久化复用同一个键，取值域扩到 'split'；见 §4.3）
   const saved = localStorage.getItem(variantKey(topic, name, current.paperId)) ?? localStorage.getItem(variantKey(topic, name));
   viewMode = viewModeFromSaved(saved, zhState);
@@ -886,8 +935,8 @@ function updateDlBtn() {
   }
   btn.style.display = '';
   if (findBtn) findBtn.style.display = '';
-  btn.title = zhVariant === 'zh' ? '下载：纯中文版 PDF'
-    : zhVariant === 'dual' ? '下载：中英对照版 PDF' : '下载：原文 PDF';
+  btn.title = zhVariant === 'zh' ? '下载：'+editionName()+'版 PDF'
+    : zhVariant === 'dual' ? '下载：双语对照版 PDF' : '下载：原文 PDF';
 }
 function downloadCurrent() {
   if (!current) return;
@@ -1505,24 +1554,80 @@ function updateZhProgress() {  const box = $('zh-prog');
   box.title = p.text || '';
 }
 // 别人启动的翻译（另开会话/刷新页面后进来）也要能看到进度：busy 就自动挂一个低成本轮询
-let zhWatch = null;
-let zhGenerating = false;
+let zhWatch = null, generationTimer = null, zhGenerating = false;
+function rememberLanguages() {
+  try {localStorage.setItem(editionKey(), JSON.stringify({sourceLang:readerSource,targetLang:readerTarget}));} catch {}
+}
+function resetEditionWatch(){
+  editionGeneration++;
+  clearInterval(zhWatch);zhWatch=null;
+  clearTimeout(generationTimer);generationTimer=null;zhGenerating=false;
+  disarmRegen();
+}
+async function switchEdition(targetLang) {
+  if (!current || !Object.hasOwn(editionLabels,targetLang) || targetLang===readerTarget || editionChanging) return;
+  const reference=readerQuery(), previous=readerTarget, oldMode=viewMode;
+  $('reader-target').value=previous;
+  if (window.DprNativeAnnotationBusy?.()) {toast('请先保存或取消正在编辑的批注');return;}
+  editionChanging=true;$('reader-target').disabled=true;
+  try {
+    const status=await api('/zh?'+reference+'&targetLang='+targetLang);
+    if (!current || reference!==readerQuery()) return;
+    saveReadingPosition(true);
+    await window.DprInk?.beforeNavigate?.();
+    try {
+      if (!current || reference!==readerQuery()) return;
+      invalidateTranslate();resetEditionWatch();
+      readerTarget=targetLang;zhState=status;
+      const mode=viewModeFromSaved(oldMode,status);
+      if(oldMode!=='orig'){
+        applyViewMode(mode);
+        if(mode==='split')await openSplit();
+        else {teardownSplit();await loadPdf(pdfUrl(zhVariant));}
+      }
+      rememberLanguages();showEditionStatus();
+      if(!status.zh && !status.dual) toast('已选择'+editionName()+'，点击「生成译本」才会调用翻译服务');
+    } finally { window.DprInk?.didNavigate?.(); }
+  } catch(error) {
+    if (current && reference===readerQuery() && readerTarget!==previous) {
+      readerTarget=previous;
+      await refreshZhState({opening:true}).catch(()=>{});
+      await setViewMode('orig').catch(()=>{});
+    }
+    toast('切换译本失败：'+error.message,6000);
+  } finally {
+    editionChanging=false;$('reader-target').disabled=false;
+    $('reader-target').value=readerTarget;
+  }
+}
 function ensureZhWatch() {
   if (zhState.busy && !zhWatch && !zhGenerating) {
-    zhWatch = setInterval(() => { void refreshZhState(); }, 1200);
+    zhWatch = setInterval(() => { void refreshZhState().catch(()=>{}); }, 1600);
   } else if (!zhState.busy && zhWatch) {
     clearInterval(zhWatch); zhWatch = null;
   }
 }
-async function refreshZhState() {
-  zhState = await api('/zh?' + readerQuery());
-  const btn = $('zh-toggle');
-  btn.style.display = '';
-  btn.disabled = zhState.busy;
-  btn.innerHTML = iconHtml(zhState.busy ? 'spin' : 'translate'); // busy：旋转弧图标（原「译」字）
-  btn.title = zhState.busy ? (zhState.phase || `翻译进行中${zhState.model ? `（${zhState.model}）` : ''}…`)
-    : (zhState.zh || zhState.dual) ? '切换中文译文'
-    : '还没有中文版，点击生成（babeldoc，需要几分钟）';
+async function refreshZhState({chooseFirst=false,opening=false,job}={}) {
+  const owner=editionGeneration,reference=readerQuery();
+  const result=await api('/zh?'+reference+(chooseFirst?'':'&targetLang='+readerTarget)+(job?'&job='+encodeURIComponent(job):''));
+  if (owner!==editionGeneration || reference!==readerQuery()) return false;
+  if (chooseFirst && Object.hasOwn(editionLabels,result.targetLang)) readerTarget=result.targetLang;
+  zhState=result;
+  showEditionStatus();
+  if(!opening && viewMode==='split' && !zhState.zh){
+    toast('译本不存在，已退回原文',4000);
+    await setViewMode('orig');
+  }
+  return true;
+}
+function showEditionStatus() {
+  const btn=$('zh-toggle');
+  btn.style.display='';
+  btn.innerHTML=iconHtml(zhState.busy?'spin':'translate');
+  $('reader-source').value=readerSource;
+  $('reader-target').value=readerTarget;
+  for(const option of $('reader-target').options) option.textContent=editionLabels[option.value]+(zhState.targets?.includes(option.value)?' · 已有':'');
+  $('pane-label-zh').textContent=editionName();
   // 安装/准备阶段在状态栏持续可见（轮询每 5s 刷新一次）；翻译结束后恢复论文基线信息
   const statusEl = $('status');
   if (zhState.busy && zhState.phase) {
@@ -1539,12 +1644,6 @@ async function refreshZhState() {
   const canRegen = (zhState.zh || zhState.dual) && !zhState.busy;
   regen.style.display = canRegen ? '' : 'none';
   if (!canRegen) disarmRegen();
-  // 分屏激活中 -zh.pdf 没了（重翻/外部删除）→ 自动回落原文 + toast + 把持久化写回 ''（§4.2/B8）
-  if (viewMode === 'split' && !zhState.zh) {
-    toast('中文版不存在，已退回原文', 4000);
-    await setViewMode('orig');
-    return;
-  }
   updateViewButtons();
 }
 
@@ -1553,32 +1652,23 @@ function updateViewButtons() {
   const zt = $('zh-toggle'), dt = $('dual-toggle'), st = $('split-toggle');
   const hasZh = zhState.zh, hasDual = zhState.dual, hasAny = hasZh || hasDual;
   const splitOn = viewMode === 'split';
-  // 「中」的语义**不变**：原文 ↔ (有 zh ? 'zh' : 'dual')；分屏时加闸（避免在 zhVariant===null
-  // 的误解下误开生成流程），其余情况与改造前逐字一致。
-  zt.disabled = splitOn || zhState.busy;
-  zt.title = splitOn ? '分屏对照中：先关闭分屏'
-    : zhState.busy ? (zhState.phase || `翻译进行中${zhState.model ? `（${zhState.model}）` : ''}…`)
-    : hasAny ? '切换中文译文'
-    : '还没有中文版，点击生成（babeldoc，需要几分钟）';
+  const invalid=!hasAny && readerSource===readerTarget;
+  zt.disabled = splitOn || zhState.busy || invalid;
+  zt.setAttribute('aria-label',zhState.busy?'翻译中':hasAny?(zhVariant?'返回原文':editionName()+'版'):'生成译本');
+  zt.title = splitOn ? '请先关闭分屏' : zhState.busy ? (zhState.phase || '翻译进行中')
+    : hasAny ? '切换原文与所选译本' : '调用翻译端点生成'+editionName()+'版与双语对照版';
   zt.classList.toggle('active', zhVariant !== null);
-
-  dt.style.display = '';   // D1（队长裁定）：按钮恒可见，无产物时 disabled + title 说明原因，
-                           // 把死控件变成解释（与 §6 B1 字面一致，也与 zhonly/dualonly 两态一致）
-  dt.classList.toggle('active', viewMode === 'dual');
-  dt.disabled = zhState.busy || !hasDual;
-  dt.title = zhState.busy ? (zhState.phase || '翻译进行中…')
-    : !hasDual ? '还没有中英对照版，先用「中」生成（babeldoc，需要几分钟）'
-    : viewMode === 'dual' ? '当前：中英对照（模式 A），点击回到原文'
-    : '用 babeldoc 的中英对照 PDF（模式 A）';
-
-  st.style.display = '';   // D1：同上
-  st.classList.toggle('active', splitOn);
-  st.disabled = zhState.busy || !hasZh;
-  st.title = zhState.busy ? (zhState.phase || '翻译进行中…')
-    : !hasZh ? (hasDual ? '需先生成中文版（模式 B 用 -zh.pdf 与原文并排）' : '还没有中文版，先用「中」生成（babeldoc，需要几分钟）')
-    : splitOn ? '当前：分屏对照（模式 B），点击回到原文'
-    : '原文与中文版并排同步滚动（模式 B）';
-
+  dt.style.display = '';
+  dt.classList.toggle('active',viewMode==='dual');
+  dt.disabled=zhState.busy || !hasDual;
+  dt.title=!hasDual?'请先生成双语版':viewMode==='dual'?'切换回原文':'打开双语对照版';
+  st.style.display='';
+  st.classList.toggle('active',splitOn);
+  st.disabled=zhState.busy || !hasZh;
+  st.title=!hasZh?'请先生成单语译本':splitOn?'关闭分屏':'原文与所选译本并排阅读';
+  $('zh-regen').disabled=readerSource===readerTarget;
+  $('edition-note').textContent=zhState.busy?(zhState.phase || '正在翻译…'):readerSource===readerTarget?'原文与目标语言相同，请选择不同语言。':
+    hasAny?'重翻会调用 API。新译本通过校验后，旧版和批注将自动归档。':'生成译本会调用翻译 API，可能产生费用。';
   // 「同步滚动」开关：与三个视图控件同一个状态机（一处决定所有按钮的可见性/文案/态）；
   // 仅分屏下可见 —— 模式 A/原文/译文只有一个滚动条，开关无意义
   updateSyncToggle();
@@ -1643,45 +1733,55 @@ async function setViewMode(mode) {
 $('dual-toggle').onclick = () => setViewMode(viewMode === 'dual' ? 'orig' : 'dual');
 $('split-toggle').onclick = () => setViewMode(viewMode === 'split' ? 'orig' : 'split');
 
-// 生成/重翻共用：force=true 时服务端先删旧译文再启动；成功后轮询到完成
+// A changed paper or language invalidates the old completion callback, not
+// the server-owned queue job. Never treat an older edition as a successful retry.
 async function startGenerate(force) {
-  try {
-    const r = await api('/zh/generate', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(force ? { ...readerReference(), force: true } : readerReference()),
-    });
-    const m = zhState.model ? `（${zhState.model}）` : '';
-    toast(r.firstRun
-      ? '首次使用：正在自动安装翻译引擎（uv + Python + babeldoc，约几分钟），装完自动开始翻译…'
-      : (force ? `已删除旧译文，开始重新翻译${m}…` : `开始生成中文版${m}（约几分钟）…`), 6000);
-  } catch (e) {
-    // 缺配置只打开统一设置；保存后由用户重新点击，保持费用授权边界。
-    if (e.code === 'no-endpoint') { openCfgPop(true); return; }
-    toast(e.message, 8000); return;
-  }
-  $('zh-toggle').disabled = true; $('zh-toggle').innerHTML = iconHtml('spin');
-  $('zh-regen').style.display = 'none';
-  // 先本地亮一个「准备中」的进度条，别等第一轮轮询才出现（首轮可能要几秒）
-  zhState = { ...zhState, busy: true, progress: null };
-  updateZhProgress();
-  zhGenerating = true;
-  // 翻译期间 1s 一轮（进度条要跟手）；结束后自动停
-  const timer = setInterval(async () => {
-    await refreshZhState();
-    if (!zhState.busy) {
-      clearInterval(timer);
-      zhGenerating = false;
-      ensureZhWatch();
-      if (zhState.dual || zhState.zh) {
-        toast('中文版已生成');
-        // 重翻完成时用户可能正停在译文视图/分屏：原地刷新，而不是来回切换
-        if (viewMode === 'split') await renderSplit();
-        else if (zhVariant) await loadPdf(pdfUrl(zhVariant));
-        else $('zh-toggle').click();
+  if(zhGenerating || editionChanging || readerSource===readerTarget)return;
+  if(window.DprNativeAnnotationBusy?.()){toast('请先保存或取消正在编辑的批注');return;}
+  resetEditionWatch();
+  const owner=editionGeneration,reference=readerQuery();
+  const active=()=>current&&reference===readerQuery()&&owner===editionGeneration;
+  zhGenerating=true;$('zh-toggle').disabled=true;$('zh-regen').disabled=true;
+  try{
+    await window.DprInk?.flush?.();
+    if(!active())return;
+    const r=await api('/zh/generate',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({...readerReference(),sourceLang:readerSource,targetLang:readerTarget,force})});
+    if(!active())return;
+    toast(editionName()+'译本已加入翻译队列，切换文献不影响后台任务',4500);
+    zhState={...zhState,busy:true,progress:null};
+    showEditionStatus();
+    const poll=async()=>{
+      if(!active())return;
+      try{
+        if(!await refreshZhState({job:r.id}) || !active())return;
+        if(zhState.busy){generationTimer=setTimeout(poll,1200);return;}
+        zhGenerating=false;
+        if(zhState.error || !(zhState.dual || zhState.zh)){
+          toast('生成失败：'+(zhState.error||'请查看翻译队列'),7000);return;
+        }
+        toast(editionName()+'译本已生成');
+        if(force){
+          // A new PDF must not inherit in-memory ink from the archived edition.
+          if(!window.DprNativeAnnotationBusy?.()){
+            await window.DprInk?.flush?.();
+            if(active()){saveReadingPosition(true);location.reload();}
+          }else toast('请保存当前批注，再重新打开新译本');
+          return;
+        }
+        if(viewMode==='orig')await setViewMode(zhState.zh?'zh':'dual');
+      }catch(error){
+        if(!active())return;
+        zhGenerating=false;ensureZhWatch();toast('请在翻译队列查看进度：'+error.message);
       }
-      else toast('生成失败：' + (zhState.error || '未知原因'), 8000);
-    }
-  }, 1000);
+    };
+    generationTimer=setTimeout(poll,1000);
+  }catch(error){
+    if(!active())return;
+    zhGenerating=false;updateViewButtons();
+    if(error.code==='no-endpoint'){openCfgPop(true);return;}
+    toast(error.message,8000);
+  }
 }
 
 /* ================= 重新翻译（重翻按钮，两击确认） ================= */
@@ -1691,7 +1791,7 @@ let regenArmTimer = null;
 function disarmRegen() {
   clearTimeout(regenArmTimer); regenArmTimer = null;
   const btn = $('zh-regen');
-  btn.innerHTML = iconHtml('regen'); btn.classList.remove('active');
+  btn.innerHTML = iconHtml('regen'); btn.classList.remove('active');btn.setAttribute('aria-label','重新翻译');
 }
 $('zh-regen').onclick = async () => {
   if (!current || zhState.busy) return;
@@ -1701,7 +1801,7 @@ $('zh-regen').onclick = async () => {
     await startGenerate(true);
     return;
   }
-  btn.textContent = '重翻?';      // 第一击：进入待确认态
+  btn.setAttribute('aria-label','确认重翻并归档');btn.textContent = '重翻?';      // 第一击：进入待确认态
   btn.classList.add('active');
   regenArmTimer = setTimeout(disarmRegen, 3000);
 };
@@ -1812,6 +1912,11 @@ function makePageNode(i, viewport, doc = 'orig', placeholder = false) {
  * include unrelated paragraphs. Reorder only plain horizontal text-layer nodes;
  * never change glyph geometry, marked-content structure, or rotated text. */
 function normalizeTextReadingOrder(tl, viewport) {
+  // Deferred zoom painting swaps the ready layer into its final page before
+  // measuring. Consume the layout inputs once, after that swap.
+  const index=tl._dprIndex;
+  delete tl._dprIndex;
+  try { if(index?.())return; } catch { /* Fall back to browser text selection. */ }
   const nodes = [...tl.children];
   if (nodes.some(n => !['SPAN', 'BR'].includes(n.tagName) || n.classList.contains('markedContent'))) return;
   const groups = [];
@@ -1863,7 +1968,9 @@ async function paintPage(page, div, viewport, token, publish = true) {
   const tc = await page.getTextContent();
   if (token !== renderToken) return;
   // pdf.js 6.x: renderTextLayer() 移除，改 TextLayer 类
-  await new pdfjsLib.TextLayer({ textContentSource: tc, container: tl, viewport }).render();
+  const textLayer = new pdfjsLib.TextLayer({ textContentSource: tc, container: tl, viewport });
+  await textLayer.render();
+  tl._dprIndex=()=>window.DprSelection?.indexPage(tl,textLayer,tc,viewport,page,pdfjsLib.OPS);
   // 公式热区层（pointer-events:none，只画描边；命中在 JS 里按坐标算）。
   // 唯一铺层点放在这里（不是各自的渲染循环里）：滚动与翻页两条路径共用它——
   // renderPaged 完全绕过 renderAllPages 的循环，写在那边翻页模式热区会全哑。
@@ -1872,7 +1979,7 @@ async function paintPage(page, div, viewport, token, publish = true) {
   // token 守卫（t4 评审 O5）：TextLayer.render() 也是 await，期间可能已被更新的渲染抢占；
   // 少了这一行，被抢占的收尾会把**上一档缩放**的几何写回 EQ_BY_PAGE → 点击热区整体偏移。
   if (token !== renderToken || !publish) return;
-  normalizeTextReadingOrder(tl, viewport);
+  normalizeTextReadingOrder(tl,viewport);
   paintEqLayer(div, viewport, +div.dataset.page);
   div._dprPainted = true;
   document.dispatchEvent(new CustomEvent('dpr-page-painted', { detail: { page: div } }));
@@ -2058,7 +2165,7 @@ function flashPage() {
 /** 页码控件刷新：输入框（未聚焦时才回写，别打断正在敲页码的人）/总页数/首末页禁用。 */
 // Page marks are device-local and independent for original, translated and dual PDFs.
 function bookmarkKey(){
-  return current?.paperId && pdfDoc ? 'dpr.marks.v1.'+current.paperId+'.'+viewMode : '';
+  return current?.paperId && pdfDoc ? 'dpr.marks.v1.'+current.paperId+'.'+editionMode() : '';
 }
 function readBookmarks(){
   const key=bookmarkKey();
@@ -2091,7 +2198,7 @@ function refreshMarks(reset=false){
   menu.querySelector('summary').title='本篇书签（'+rows.length+'） · 目录 · 摘录';
   $('marks-add').disabled=input.disabled=!ready;
   $('marks-add').textContent=existing?'更新书签':'添加书签';
-  $('marks-page').textContent=ready?'第 '+curPage+' 页 · '+({orig:'原文',zh:'中文版',dual:'双语对照',split:'分屏对照'}[viewMode]||'当前版本'):'文献加载中';
+  $('marks-page').textContent=ready?'第 '+curPage+' 页 · '+({orig:'原文',zh:editionName()+'版',dual:editionName()+'对照',split:'分屏对照'}[viewMode]||'当前版本'):'文献加载中';
   input.value=existing?.name||'';
   list.replaceChildren();
   for(const row of rows){
@@ -2231,7 +2338,7 @@ async function showOutline(){
 }
 
 // Excerpts are explicitly saved, local only, and never inserted into a prompt automatically.
-function clipKey(){return bookmarkKey() && 'dpr.clips.v1.'+current.paperId+'.'+viewMode;}
+function clipKey(){return bookmarkKey() && 'dpr.clips.v1.'+current.paperId+'.'+editionMode();}
 function loadClips(){
   const key=clipKey();if(!key)return [];
   const rows=JSON.parse(localStorage.getItem(key)||'[]');
@@ -2265,9 +2372,9 @@ function renderClips(){
     quote.textContent=row.text;
     const go=document.createElement('button'),copyOne=document.createElement('button'),remove=document.createElement('button');
     go.textContent=row.edition+' · 第 '+row.page+' 页';
-    const secondary=viewMode==='split'&&row.edition==='中文列';
+    const secondary=viewMode==='split'&&row.edition===editionName()+'列';
     go.disabled=secondary||row.page>pdfDoc.numPages;
-    if(secondary)go.title='分屏译本的页码可能不同，请在中文列查看';
+    if(secondary)go.title='分屏译本的页码可能不同，请在译文列查看';
     go.onclick=()=>{if(key===clipKey())visitPage(row.page);};
     copyOne.textContent='复制';copyOne.onclick=()=>{if(key===clipKey())void copyClips([row]);};
     remove.textContent='移除';remove.onclick=()=>{
@@ -2282,7 +2389,7 @@ function saveClip(){
   const sel=askSelection;
   if(!sel?.text||!sel.page||!clipKey()||sel.clipKey!==clipKey()){toast('选区已变化，请重新选择');return;}
   if(sel.text.length>12000){toast('请分段摘录，每段最多 12000 字符');return;}
-  const edition=viewMode==='split'?(sel.doc==='zh'?'中文列':'原文列'):{orig:'原文',zh:'中文版',dual:'双语对照'}[viewMode];
+  const edition=viewMode==='split'?(sel.doc==='zh'?editionName()+'列':'原文列'):{orig:'原文',zh:editionName()+'版',dual:editionName()+'对照'}[viewMode];
   const row={id:crypto.randomUUID(),text:sel.text.trim(),page:sel.page,edition};
   if(updateClips(rows=>{
     if(rows.some(r=>r.page===row.page&&r.text===row.text&&r.edition===edition)){toast('这段内容已摘录');return null;}
@@ -2765,6 +2872,9 @@ function renderEqPanel() {
 }
 
 async function transcribeWithMineru(btn) {
+  try { mineruMode=(await api('/mineru/config')).mode; } catch { mineruMode=null; }
+  if (mineruMode!=='local'&&mineruMode!=='cloud'){btn.textContent='请先在工作台设置启用 MinerU';return;}
+  if (mineruMode==='cloud' && !confirm('将上传本篇原文 PDF 到 MinerU 云端进行重新解析，可能消耗额度。确认继续？'))return;
   if (!current) return;
   const old = btn.textContent;
   btn.disabled = true;
@@ -2773,10 +2883,7 @@ async function transcribeWithMineru(btn) {
     await api('/transcribe', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      // source:'auto' = 按**当前生效 mode** 选引擎（local → 本地 MinerU；cloud → mineru.net 云端；
-      // off → pdf.js）。硬编码 'mineru-local' 会让配了云端的用户点一次失败一次（上游评审第 6 条）。
-      // 按钮本身在 mode==='off' 时不渲染（见 renderEqPanel 的门控），所以走到这里 mode 必为 local/cloud。
-      body: JSON.stringify({ ...readerReference(), force: true, source: 'auto' }),
+      body: JSON.stringify({ ...readerReference(), force: true, source: mineruMode==='cloud'?'mineru-cloud':'mineru-local' }),
     });
     toast('MinerU 转录完成');
     await loadFormulas();
@@ -2816,7 +2923,13 @@ function showAskPop(o) {
   if(askSelection)askSelection.clipKey=clipKey();
   $('ask-quote').textContent = o.quote.length > 140 ? o.quote.slice(0, 140) + '…' : o.quote;
   $('ask-input').value = '';
-  $('ask-copy').style.display = askSelection && askSelection.kind === 'equation' ? 'inline-block' : 'none';
+  const equation=askSelection?.kind==='equation', last=askSelection?.endPage;
+  $('ask-page').textContent=(askSelection?.page?'第 '+askSelection.page+(last && last!==askSelection.page?'–'+last:'')+' 页 · ':'')+
+    (equation?'公式':(askSelection?.text?.length||0)+' 字符');
+  $('ask-copy').style.display='inline-block';
+  $('ask-copy').textContent=equation?'复制 LaTeX':'复制';
+  $('ask-copy').title=equation?'复制公式 LaTeX':'复制选中文本（Ctrl+C）';
+  $('ask-translate').textContent='翻译';
   // 「译」只在「纯文字选区 + 原文视图 + **原文列** + 长度可翻译」时出现。
   // 分屏（模式 B）时 zhVariant 刻意保持 null（C17），中文列也满足那个条件 —— 但中文列的字符
   // 在 collectSelectionChars 里会被整体跳过（几何只对原文页成立）⇒ chunks 为空、只会弹
@@ -2830,13 +2943,28 @@ function showAskPop(o) {
   invalidateTranslate(); // R-01：新选区/新引用必须让在飞请求失效，否则旧译文会盖到新锚点上
   askPop.style.display = 'block';
   // 夹在 iframe 视口内（rightbar 窄列里也要能用）
-  const popW = 336, popH = 200;
-  askPop.style.left = Math.max(8, Math.min(o.x, window.innerWidth - popW - 8)) + 'px';
-  askPop.style.top = Math.max(8, Math.min(o.y, window.innerHeight - popH - 8)) + 'px';
-  $('ask-input').focus();
+  // Anchor at the moving endpoint, including reverse drags. Keep Ctrl+C
+  // on the selected text until the user actively enters the question field.
+  const w=askPop.offsetWidth,h=askPop.offsetHeight;
+  const above=(o.top??o.y)-h-8;
+  let left=o.x-w*.45, top=o.y+h+8<=innerHeight?o.y:above;
+  if(o.selection) {
+    const fitsBelow=o.selection.bottom+h+16<=innerHeight;
+    const fitsAbove=o.selection.top>=h+16;
+    if(o.reverse && fitsAbove)top=o.selection.top-h-8;
+    else if(fitsBelow)top=o.selection.bottom+8;
+    else if(fitsAbove)top=o.selection.top-h-8;
+    else if(o.selection.left>w+16)left=o.selection.left-w-8;
+    else if(o.selection.right+w+16<innerWidth)left=o.selection.right+8;
+  }
+  askPop.style.left=Math.max(8,Math.min(left,innerWidth-w-8))+'px';
+  askPop.style.top=Math.max(8,Math.min(top,innerHeight-h-8))+'px';
+  if(equation)$('ask-input').focus({preventScroll:true});
 }
 
-document.addEventListener('mousedown', (e) => { downPt = { x: e.clientX, y: e.clientY }; }, true);
+document.addEventListener('mousedown', (e) => {
+  downPt=e.target.closest?.('#pdf-pane .page,#pdf-pane-zh .page')?{x:e.clientX,y:e.clientY}:null;
+}, true);
 
 function selectionAsksAI() {
   // Reader tools own their gestures; only ordinary selection opens the AI popup.
@@ -2844,13 +2972,15 @@ function selectionAsksAI() {
   return (!tool || tool.value === 'none') && (!mode || mode.value === 'select');
 }
 document.addEventListener('mouseup', (e) => {
-  if (askPop.contains(e.target) || !selectionAsksAI()) return;
+  const down=downPt;
+  if (!down || e.button!==0 || askPop.contains(e.target) || !selectionAsksAI()) return;
   setTimeout(() => {
-    if (!selectionAsksAI()) return;
+    if (down!==downPt || !selectionAsksAI()) return;
     const moved = downPt ? Math.abs(e.clientX - downPt.x) + Math.abs(e.clientY - downPt.y) > 4 : false;
     downPt = null;
     const sel = window.getSelection();
-    const text = sel ? sel.toString().trim() : '';
+    const hit=window.DprSelection?.current();
+    const text=hit?.text || (sel ? sel.toString().trim() : '');
     if (!text || !current) {
       // 无选区（或没有当前文献）时才尝试公式点击 —— 有选区时「划词提问」优先，绝不抢。
       if (!text && !moved && current) {
@@ -2865,10 +2995,11 @@ document.addEventListener('mouseup', (e) => {
     const range = sel.getRangeAt(0).getBoundingClientRect();
     // `doc` = 选区落在哪一列（'orig' | 'zh'）：分屏时中文列也有 .page 与文本层，但它的几何
     // 对不上原文的 equation 索引，且不该出现「译」（R-07）。无条件写：普通模式恒为 'orig'。
-    const pageEl = node.closest('.page[data-doc]') || node.closest('.page');
+    const pageEl = hit?.startPage || node.closest('.page[data-doc]') || node.closest('.page');
     askSelection = {
       text,
       page: +((pageEl || {}).dataset?.page || 0) || null,
+      endPage:+hit?.endPage.dataset.page || null, pieces:hit?.pieces,
       kind: 'text',
       doc: (pageEl && pageEl.dataset && pageEl.dataset.doc) || 'orig',
     };
@@ -2879,18 +3010,29 @@ document.addEventListener('mouseup', (e) => {
       const r0 = sel.getRangeAt(0);
       if (r0 && typeof r0.cloneRange === 'function') askSelection.range = r0.cloneRange();
     } catch { /* 选区已失效：保持无 range */ }
-    showAskPop({ quote: text, x: e.clientX, y: range.bottom + 8 });
+    const reverse=sel.anchorNode===sel.getRangeAt(0).endContainer&&sel.anchorOffset===sel.getRangeAt(0).endOffset;
+    const focus=hit?.rects.at(reverse?0:-1)||range;
+    showAskPop({quote:text,x:e.clientX,top:focus.top,y:focus.bottom+7,reverse,selection:range});
   }, 10);
 });
 document.addEventListener('mousedown', (e) => { if (!askPop.contains(e.target)) askPop.style.display = 'none'; });
-$('ask-cancel').onclick = () => { askPop.style.display = 'none'; };
-
-// 复制 LaTeX（显式动作：不自动写剪贴板，静默覆盖用户剪贴板是意外副作用）
-$('ask-copy').onclick = async () => {
-  const latex = askSelection && askSelection.kind === 'equation' ? askSelection.text : '';
-  if (!latex) return;
-  // 只在用户显式点按钮时写剪贴板；引用公式/弹气泡本身绝不自动写
-  toast((await copyText(latex)) ? '已复制公式 LaTeX' : '复制失败，请手动选择文本', 5000);
+$('ask-cancel').onclick = () => {
+  askSelection=null;askPop.style.display='none';window.getSelection()?.removeAllRanges();window.DprSelection?.clear();
+};
+document.addEventListener('keydown',e=>{
+  if(e.isComposing || askPop.style.display!=='block' || e.defaultPrevented)return;
+  if(e.key==='Escape'){e.preventDefault();$('ask-cancel').click();}
+  else if(e.key==='Enter'&&!e.target.closest?.('input,textarea,button,[contenteditable]')){
+    e.preventDefault();$('ask-input').focus({preventScroll:true});
+  }
+});
+for(const id of ['pdf-pane','pdf-pane-zh'])$(id).addEventListener('scroll',()=>{
+  if(askPop.style.display==='block'&&!$('ask-input').value.trim()&&document.activeElement!==$('ask-input'))askPop.style.display='none';
+},{passive:true});
+$('ask-copy').onclick=async()=>{
+  if(!askSelection?.text)return;
+  const label=askSelection.kind==='equation'?'公式 LaTeX':'选中文本';
+  toast(await copyText(askSelection.text)?'已复制'+label:'复制失败，请手动选择文本',2500);
 };
 
 /** 剪贴板写入的**唯一**实现（路径复制与复制 LaTeX 共用）：clipboard API 优先，
@@ -2916,7 +3058,10 @@ async function copyText(text) {
 
 $('ask-send').onclick = async () => {
   const question = $('ask-input').value.trim();
-  if (!question || !askSelection || !current) return;
+  if (!askSelection || !current) return;
+  if (!question) { $('ask-input').focus({preventScroll:true}); return; }
+  if(askSelection.clipKey!==clipKey()){toast('当前文献已变化，请重新选择');return;}
+  const submitted=askSelection;
   $('ask-send').disabled = true;
   try {
     const paperId=current.paperId, askContext = readerAskContext(current);
@@ -2934,13 +3079,13 @@ $('ask-send').onclick = async () => {
         try{localStorage.setItem('dpr.companion.v2.'+paperId,JSON.stringify(target));}catch{}
         parent.postMessage({type:'dpr:companion-sent',...target},location.origin);
       }
-      askPop.style.display='none';
+      if(askSelection===submitted){askPop.style.display='none';askSelection=null;}
       toast('已发送到本篇对话 · 会话 '+r.n);
     }
   } catch (e) { toast('提问失败：' + e.message, 6000); }
   $('ask-send').disabled = false;
 };
-$('ask-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ask-send').click(); } });
+$('ask-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode!==229) { e.preventDefault(); $('ask-send').click(); } });
 
 /* =====================================================================================
    划词翻译（公式保留）—— 契约 docs/selection-translate-requirements.md §3.1–§3.3
@@ -3320,7 +3465,13 @@ async function translateSelection() {
   let text = '';
   try { text = String(range.toString() || ''); } catch { text = ''; }
   if (!text.trim()) { toast('选区已失效，请重新选择', 4000); return; }
-  const chars = collectSelectionChars(range);
+  const chars=askSelection.pieces?askSelection.pieces.flatMap(piece=>{
+    const part=document.createRange();
+    part.setStart(piece.node,piece.from);part.setEnd(piece.node,piece.to);
+    const arr=collectSelectionChars(part);
+    if(piece.before)arr.unshift({ch:piece.before,page:+piece.page.dataset.page,rect:null});
+    return arr;
+  }):collectSelectionChars(range);
   const chunks = buildChunks(chars, eqItemsFor);
   if (!chunks.length) { toast('选区已失效，请重新选择', 4000); return; }
   if (chars.length > MAX_SELECTION_CHARS) toast(`选区过长，只翻译前 ${MAX_SELECTION_CHARS} 字符`, 4000);
@@ -3488,7 +3639,7 @@ function alignSplit(src) {
   splitRaf = rafFn(() => {
     try {
       other.pane.scrollTop = target.top;
-      if (target.mismatch && !splitWarned) { splitWarned = true; toast('⚠ 中文版页数与原文不一致，按比例同步', 4000); }
+      if (target.mismatch && !splitWarned) { splitWarned = true; toast('⚠ 译本页数与原文不一致，按比例同步', 4000); }
     } finally {
       splitSyncing = false;
     }
@@ -3528,7 +3679,7 @@ function onSplitScroll(src) {
       const t = syncTargetOf(a, columnPages(other.box), srcPages.length);
       if (t) {
         other.pane.scrollTop = t.top;   // behavior 默认 auto：不做平滑动画（会和同步互相打架）
-        if (t.mismatch && !splitWarned) { splitWarned = true; toast('⚠ 中文版页数与原文不一致，按比例同步', 4000); }
+        if (t.mismatch && !splitWarned) { splitWarned = true; toast('⚠ 译本页数与原文不一致，按比例同步', 4000); }
       }
     } finally {
       splitSyncing = false;
@@ -3650,7 +3801,7 @@ async function openSplit() {
   }
   // pdf.js 必须先就绪（与 loadPdf 同一条通道）：openPaper 恢复「分屏」时页脚的经典脚本还在解析期，
   // 动态 import 尚未完成 —— 直接触 pdfjsLib 会 ReferenceError，表现为
-  // 「打开中文版失败：pdfjsLib is not defined，已退回原文」+ 持久化写空（t3 报告 F3，6 次跑 5 次失败）。
+  // 「打开译本失败：pdfjsLib is not defined，已退回原文」+ 持久化写空（t3 报告 F3，6 次跑 5 次失败）。
   await ensurePdfjs();
   $('split-wrap').classList.add('on');
   $('pdf-pane-zh').style.display = '';
@@ -3664,7 +3815,7 @@ async function openSplit() {
   } catch (e) {
     // -zh.pdf 拿不到（被删/损坏）：回落原文 + 如实提示，不静默失败
     await setViewMode('orig');
-    toast('打开中文版失败：' + (e && e.message ? e.message : e) + '，已退回原文', 6000);
+    toast('打开译本失败：' + (e && e.message ? e.message : e) + '，已退回原文', 6000);
     return;
   }
   await loadPdf(pdfUrl(null), { deferRender: true }); // 原文列（pdfDoc 恒指原文），本函数自己安排渲染
@@ -3731,7 +3882,7 @@ async function bootstrap() {
   }
   if (target) await openPaper(target.topic, target.name, { paperId: target.paperId, page: pPage, q: pQ });
 }
-bootstrap().catch((e) => {
+function startWorkbenchReader() { return bootstrap().catch((e) => {
   $('empty').style.display = 'block';
   $('empty').textContent = '文献加载失败：' + e.message;
   const retry=document.createElement('button');
@@ -3739,7 +3890,7 @@ bootstrap().catch((e) => {
   retry.style.cssText='display:block;margin:12px auto;cursor:pointer;padding:6px 14px';
   retry.onclick=async()=>{try{await window.DprInk?.beforeNavigate?.();location.reload()}catch(err){toast(err.message)}};
   $('empty').append(retry);
-});
+}); }
 
 // 版本号未被 host 注入（旧宿主配新页面的错位场景）时藏掉占位符
 if (!/^v\d/.test(document.getElementById('ver').textContent)) document.getElementById('ver').style.display = 'none';
@@ -3757,7 +3908,7 @@ window.dpr = {
 </script>
 <script src="/paper-reader/vendor/stable-zoom.js"></script>
 <script src="/paper-reader/vendor/reader-ux.js?v=__DPR_VERSION__"></script>
-<link rel="stylesheet" href="/paper-reader/vendor/ink-overlay.css?v=__DPR_VERSION__">
+<script src="/paper-reader/vendor/annotation-guard.js?v=__DPR_VERSION__"></script>
 <script>
 initDockReader();
 installReadingTools();
@@ -3768,9 +3919,9 @@ window.addEventListener('blur',saveReadingPosition);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveReadingPosition();});
 document.addEventListener('dpr-page-painted',event=>{if(event.detail?.page)event.detail.page._dprPainted=true;});
 window.DprReaderInkBridge = {
-  current: () => current,
+  current: () => current && {...current, targetLang:readerTarget},
   syncBlocked: () => readerSync?.blocked === true,
-  variant: () => zhVariant,
+  variant: () => editionVariant(zhVariant),
   toast,
   isCurrentPage: page => page._dprDocument === (page.dataset.doc === 'zh' ? pdfDocZh : pdfDoc),
   wheel: (event, pane) => {
@@ -3778,7 +3929,10 @@ window.DprReaderInkBridge = {
     else { const unit=event.deltaMode===1?16:event.deltaMode===2?pane.clientHeight:1;pane.scrollTop+=event.deltaY*unit;pane.scrollLeft+=event.deltaX*unit; }
   },
 };
+void startWorkbenchReader();
 </script>
-<script src="/paper-reader/vendor/ink-overlay.js?v=__DPR_VERSION__"></script>
+
+<link rel="stylesheet" href="/paper-reader/vendor/reader-toolbar.css?v=__DPR_VERSION__">
+<script src="/paper-reader/vendor/reader-toolbar.js?v=__DPR_VERSION__"></script>
 </body>
 </html>

@@ -8,18 +8,20 @@
 // 直接把这两行 import 换成本地类型即可（形状是兼容子集）。
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, closeSync, fstatSync, openSync, readSync } from 'node:fs';
-import { mkdir, rename, rm, readdir, mkdtemp, copyFile, readFile, unlink, rmdir } from 'node:fs/promises';
+import { constants, existsSync, closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { mkdir, rename, rm, readdir, mkdtemp, copyFile, readFile, unlink, rmdir, lstat, link } from 'node:fs/promises';
 import { join, dirname, basename, extname, isAbsolute } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { dshHome } from "./library.js";
 import { ensureBabeldoc } from "./babeldoc-install.js";
+import { editionPaths, languagePair, decodeVariant, babelCode } from './translation-languages.js';
+import { readableOutput, sourceFingerprint, translationHealth } from './paper-health.js';
 export function zhPdfPath(ref) {
-    return ref.pdfPath.slice(0, -extname(ref.pdfPath).length) + '-zh.pdf';
+    return editionPaths(ref)[0];
 }
 export function dualPdfPath(ref) {
-    return ref.pdfPath.slice(0, -extname(ref.pdfPath).length) + '-dual.pdf';
+    return editionPaths(ref)[1];
 }
 /** 进程内每篇文献一个翻译任务（幂等：进行中/已生成直接返回）。 */
 // key=pdfPath；null=进行中（无阶段说明）；{phase,progress}=进行中；{error}=已失败
@@ -152,6 +154,7 @@ function precheck(endpoint, router) {
 }
 /** 后台流水线：确保 babeldoc 可用（缺失则自动安装）→ 拉起翻译。 */
 export async function runQueuedTranslation(ref, dataDir, endpoint, signal, force = false, options = {}) {
+    ref = {...ref, ...languagePair(ref, false)};
     endpoint = await resolveEndpoint(endpoint, options);
     signal.throwIfAborted();
     const st = zhStatus(ref);
@@ -159,10 +162,6 @@ export async function runQueuedTranslation(ref, dataDir, endpoint, signal, force
     if (st.busy) throw new Error('另一翻译任务正在使用该文献');
     const pre = precheck(endpoint, options.router);
     if (pre) throw new Error('翻译端点未配置');
-    if (force) {
-        await rm(zhPdfPath(ref), { force: true });
-        await rm(dualPdfPath(ref), { force: true });
-    }
     signal.throwIfAborted();
     let inputDir;
     try {
@@ -176,7 +175,7 @@ export async function runQueuedTranslation(ref, dataDir, endpoint, signal, force
             ref = { ...ref, sourceSnapshot };
         }
         signal.throwIfAborted();
-        await runPipeline(ref, dataDir, endpoint, signal, options);
+        await runPipeline(ref, dataDir, endpoint, signal, {...options, force});
     } finally {
         if (inputDir) {
             // Remove only this invocation's owned snapshot; never recurse over user data.
@@ -195,13 +194,14 @@ export async function runQueuedTranslation(ref, dataDir, endpoint, signal, force
 }
 async function runPipeline(ref, dataDir, endpoint, signal, options = {}) {
     const setPhase = (phase) => busy.set(ref.pdfPath, { phase });
+    const engineDataDir = options.engineDataDir || dataDir;
     try {
         setPhase('正在检查翻译引擎…');
         // DPR_SKIP_ENGINE_ENSURE=1：跳过「自检 + 缺失则自动安装」，只用现成的 babeldoc
         // （受限环境里起不了探测子进程时手工兜底用，正常路径永远走 ensureBabeldoc）
         const bin = options.launcher ? (options.babeldocBin || 'babeldoc') : (process.env.DPR_SKIP_ENGINE_ENSURE === '1'
-            ? await findBabeldoc(dataDir)
-            : await ensureBabeldoc(dataDir, dshHome(), () => findBabeldoc(dataDir), setPhase));
+            ? await findBabeldoc(engineDataDir)
+            : await ensureBabeldoc(engineDataDir, dshHome(), () => findBabeldoc(engineDataDir), setPhase));
         if (!bin)
             throw new Error('找不到 babeldoc 可执行文件');
         signal?.throwIfAborted();
@@ -214,9 +214,7 @@ async function runPipeline(ref, dataDir, endpoint, signal, options = {}) {
     }
 }
 /**
- * 重新翻译：删除已有译文产物后再启动（换模型/翻得不好时用）。
- * 先预检再删——端点不齐时不动旧译文，免得删完才发现跑不起来。
- * babeldoc 的段落缓存 key 含模型名，换模型自然失效，无需 --ignore-cache。
+ * 重新翻译只在新 PDF 通过校验后替换，将旧版连同墨迹和批注备份归档。
  */
 export async function restartTranslation(ref, dataDir, endpoint, options = {}) {
     endpoint = await resolveEndpoint(endpoint, options);
@@ -225,10 +223,8 @@ export async function restartTranslation(ref, dataDir, endpoint, options = {}) {
     const pre = precheck(endpoint, options.router);
     if (pre)
         return pre;
-    await rm(zhPdfPath(ref), { force: true });
-    await rm(dualPdfPath(ref), { force: true });
     const firstRun = !(await findBabeldoc(dataDir));
-    void runPipeline(ref, dataDir, endpoint, undefined, options);
+    void runPipeline(ref, dataDir, endpoint, undefined, {...options, force:true});
     return { started: true, firstRun };
 }
 /** 驱动脚本：包装 babeldoc（加结构化进度事件 + 解除单次请求的输出长度限制）。 */
@@ -306,7 +302,76 @@ function resolveDriverPython(bin) {
         : [join(dirname(bin), 'python'), join(dirname(bin), 'python3')];
     return candidates.find((c) => existsSync(c)) ?? null;
 }
-/** 真正拉起 babeldoc 子进程（bin 已就绪、产物不存在/已删）。 */
+async function installExclusive(source, path) {
+    try { await link(source,path); }
+    catch (error) {
+        // FAT/exFAT and some shared filesystems cannot create hard links.
+        if (!['EXDEV','EPERM','ENOSYS','EINVAL','ENOTSUP','EOPNOTSUPP','UNKNOWN'].includes(error.code)) throw error;
+        await copyFile(source,path,constants.COPYFILE_EXCL);
+    }
+}
+// Stage and verify BOTH new PDFs before touching an existing edition. All
+// moves remain on the data volume. An interrupted switch retains originals in
+// .dpr-translation-history, never in disposable engine scratch.
+export async function publishEdition(ref, dataDir, tmpDir, {force = false, signal} = {}) {
+    const output = babelCode(ref.targetLang || 'zh');
+    const stem = basename(ref.pdfPath, extname(ref.pdfPath));
+    const names = await readdir(tmpDir);
+    const ready = ['mono','dual'].map(kind => {
+        const suffix = '.' + output + '.' + kind + '.pdf';
+        const matches = names.filter(f => f.startsWith(stem) && f.endsWith(suffix));
+        if (matches.length !== 1) throw new Error('翻译引擎未生成完整的单语与双语译本');
+        return join(tmpDir,matches[0]);
+    });
+    for (const file of ready) if (!(await readableOutput(file))) throw new Error('译文 PDF 校验失败，原版本已保留');
+    const destinations = editionPaths(ref), prior = [], moved = [], published = [];
+    const changed = () => Object.assign(new Error('译本已发生变化，请刷新后重试'), {code:'output-changed'});
+    for (const file of destinations) {
+        for (const ext of ['', '.dpr-ink.json', '.dpr-original.bak', '.dpr-original.bak.json']) {
+            const path = file + ext;
+            let st;
+            try {st = await lstat(path);} catch(e) {if (e.code === 'ENOENT') continue; throw e;}
+            if (!force || !st.isFile() || st.isSymbolicLink() || st.nlink !== 1) throw changed();
+            prior.push({path,st});
+        }
+    }
+    if (ref.sourceSignature && await sourceFingerprint(ref) !== ref.sourceSignature) throw changed();
+    if (ref.outputRevision && (await translationHealth(ref)).reviewRevision !== ref.outputRevision) throw changed();
+    signal?.throwIfAborted();
+    try {
+        if (prior.length) {
+            const root = join(dataDir,'.dpr-translation-history');
+            await mkdir(root,{recursive:true,mode:0o700});
+            const info=await lstat(root);
+            if (!info.isDirectory() || info.isSymbolicLink()) throw changed();
+            const history=await mkdtemp(join(root, Date.now()+'-'));
+            for (const {path,st} of prior) {
+                const now=await lstat(path);
+                if (now.ino!==st.ino || now.mtimeMs!==st.mtimeMs || now.size!==st.size || now.isSymbolicLink()) throw changed();
+                const old=join(history,basename(path));
+                await rename(path,old);
+                moved.push({path,old});
+            }
+        }
+        for (const [index,path] of destinations.entries()) {
+            // Publish without replacing any file created since the checks.
+            await installExclusive(ready[index],path);
+            published.push({path,owned:await lstat(path)});
+        }
+    } catch(error) {
+        for (const {path,owned} of published.reverse()) {
+            const current=await lstat(path).catch(()=>null);
+            if (current && current.ino===owned.ino && current.dev===owned.dev && current.size===owned.size && current.mtimeMs===owned.mtimeMs) await unlink(path).catch(()=>{});
+        }
+        for (const {old,path} of moved.reverse()) {
+            try {await installExclusive(old,path);await unlink(old);} catch { /* Keep the recoverable history file. */ }
+        }
+        throw error;
+    }
+    for (const file of ready) await unlink(file).catch(()=>{});
+}
+
+/** 真正拉起 babeldoc 子进程。 */
 async function launch(ref, dataDir, endpoint, bin, signal, options = {}) {
     if (options.router && (options.launcher || options.requestAdapter)) {
         const adapter = options.launcher || options.requestAdapter;
@@ -319,7 +384,7 @@ async function launch(ref, dataDir, endpoint, bin, signal, options = {}) {
     await mkdir(tmpDir, { recursive: true });
     busy.set(ref.pdfPath, null); // 清掉安装阶段说明，回到「翻译进行中」
     const stem = basename(ref.pdfPath, extname(ref.pdfPath));
-    const dstStem = ref.pdfPath.slice(0, -extname(ref.pdfPath).length);
+    const pair = languagePair(ref, false);
     // 推理型模型（glm-5.x / k3 / deepseek-flash）默认每段都先跑隐藏推理，翻译慢好几倍还偶尔返回空。
     // 这三家的 OpenAI 兼容端点都接受 DeepSeek 风格 thinking 开关（babeldoc --openai-thinking 即发该字段）；
     // 自定义端点不加——OpenAI 官方等严格校验参数的端点会因未知字段 400。
@@ -341,7 +406,8 @@ async function launch(ref, dataDir, endpoint, bin, signal, options = {}) {
         await mkdir(workParent, { recursive: true });
     const babelArgs = [
         '--files', ref.sourceSnapshot || ref.pdfPath,
-        '--lang-in', 'en', '--lang-out', 'zh-CN',
+        '--lang-in', babelCode(pair.sourceLang), '--lang-out', babelCode(pair.targetLang),
+        ...(options.force ? opt('ignore-cache') : []),
         '--openai', '--openai-model', ep.model,
         '--openai-base-url', ep.baseUrl,
         ...noThink,
@@ -531,28 +597,13 @@ async function launch(ref, dataDir, endpoint, bin, signal, options = {}) {
                     resolveDone();
                     return;
                 }
-                // 产出从 scratch 挪回文献目录：<名>.zh-CN.mono.pdf → -zh.pdf，.dual.pdf → -dual.pdf
                 try {
-                    // 不用 glob：其 pattern 里反斜杠是转义符，win32 的 join 路径会踩雷；readdir + 前后缀匹配全平台稳
-                    const files = await readdir(tmpDir);
-                    for (const f of files) {
-                        if (f.startsWith(stem) && f.endsWith('.zh-CN.mono.pdf'))
-                            await rename(join(tmpDir, f), dstStem + '-zh.pdf');
-                        if (f.startsWith(stem) && f.endsWith('.zh-CN.dual.pdf'))
-                            await rename(join(tmpDir, f), dstStem + '-dual.pdf');
-                    }
-                    if (!existsSync(zhPdfPath(ref)) && !existsSync(dualPdfPath(ref))) {
-                        const why = tail.trim().split('\n').pop() ?? '';
-                        busy.set(ref.pdfPath, { error: `babeldoc 未产出译文 PDF${why ? `：${why}` : ''}` });
-                        await cleanupTmp();
-                        resolveDone();
-                        return;
-                    }
+                    await publishEdition(ref,dataDir,tmpDir,{force:options.force,signal});
                     busy.delete(ref.pdfPath);
                     console.log(`[@fxz729/dsh-paper-workbench] babeldoc done: ${ref.name}`);
                 }
                 catch (e) {
-                    busy.set(ref.pdfPath, { error: `移动译文产物失败: ${e instanceof Error ? e.message : String(e)}` });
+                    busy.set(ref.pdfPath, { error:'译本校验或保存失败，请检查文件、权限与剩余空间', code:e?.code==='output-changed'?'output-changed':'translation-incomplete' });
                 }
                 await cleanupTmp();
                 resolveDone();
@@ -568,9 +619,8 @@ async function launch(ref, dataDir, endpoint, bin, signal, options = {}) {
 }
 /** 解析 PDF 变体路径（原文/zh/dual）。 */
 export function pdfVariantPath(ref, variant) {
-    if (variant === 'zh')
-        return zhPdfPath(ref);
-    if (variant === 'dual')
-        return dualPdfPath(ref);
+    const {kind,targetLang} = decodeVariant(variant);
+    if (kind === 'zh') return editionPaths(ref,targetLang)[0];
+    if (kind === 'dual') return editionPaths(ref,targetLang)[1];
     return ref.pdfPath;
 }

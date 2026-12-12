@@ -6,7 +6,7 @@ import test from 'node:test'
 function loadClient() {
   const ctx = { window: { __ModuleLoader__: { load() {} } }, URL, URLSearchParams }
   const code = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
-  vm.runInNewContext(code + '\nthis.readerSource = dprDesktopReaderSource', ctx)
+  vm.runInNewContext(code.slice(code.indexOf(';(() => {')+9,code.lastIndexOf('})();')) + '\nthis.readerSource = dprDesktopReaderSource', ctx)
   return ctx.readerSource
 }
 
@@ -64,4 +64,10 @@ test('reading anchors use the same coordinates as the scroll pane when pages hav
   vm.runInNewContext(functions.join('\n') + '\nthis.anchor = anchorOf(columnPages(box), box.parentElement.scrollTop)', context)
   assert.equal(context.anchor.page, 23)
   assert.equal(context.anchor.ratio, 0)
+})
+
+test('DSH 0.3 paper chat retains the conversation facet needed for the transcript alongside the composer',()=>{
+  const code=readFileSync(new URL('../lib/client.js',import.meta.url),'utf8')
+  assert.match(code,/sessions\.retain\(chosen\.sessionId,\{[^\n]*facets:\{conversation:true\}/)
+  assert.ok(code.includes('ref.release()'))
 })

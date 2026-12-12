@@ -7,13 +7,14 @@
   "plugins": [
     {
       "name": "@fxz729/dsh-paper-workbench",
+      "icon": "https://raw.githubusercontent.com/fxz729/dsh-paper-workbench/4852f691f8c5c9028ca7b00fb66d48632f0f2378/lib/workbench.png",
       "title": {
         "en": "Paper Workbench",
         "zh": "文献工作台"
       },
       "description": {
-        "en": "Zotero integration, PDF reading, per-paper AI conversations, cited excerpts, translation and optional ink.",
-        "zh": "Zotero 联动、PDF 阅读、按篇对话、带页码摘录、批量翻译和可选手写墨迹。"
+        "en": "PDF reading, per-paper AI chat with context controls, Zotero, multilingual translation and annotations.",
+        "zh": "PDF 阅读与批注、按篇 AI 对话、会话隔离、Zotero 联动和多语言批量翻译。"
       },
       "author": "fxz729",
       "homepage": "https://github.com/fxz729/dsh-paper-workbench",
@@ -22,15 +23,15 @@
       },
       "versions": [
         {
-          "version": "1.2.1",
-          "publishTimestamp": 1797087371,
+          "version": "1.4.1",
+          "publishTimestamp": 1797100143,
           "engines": {
             "dsh": ">=0.2.2-rc.1 <0.3.0-0 || 0.3.0-rc.1"
           },
           "source": {
             "type": "git",
             "url": "https://github.com/fxz729/dsh-paper-workbench",
-            "commit": "1887b9854b111c0c29f7287b4e5b65c4e02d0fbb"
+            "commit": "4852f691f8c5c9028ca7b00fb66d48632f0f2378"
           }
         }
       ]

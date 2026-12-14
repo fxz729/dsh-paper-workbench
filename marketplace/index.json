@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "@fxz729/dsh-paper-workbench",
-      "icon": "https://raw.githubusercontent.com/fxz729/dsh-paper-workbench/5cabb21d5d3c3684bde0690b13836d8c451c9b74/lib/workbench.png",
+      "icon": "https://raw.githubusercontent.com/fxz729/dsh-paper-workbench/f73d9da89e77673dbdf04f919dc1781259dc4dab/lib/workbench.png",
       "title": {
         "en": "Paper Workbench",
         "zh": "文献工作台"
@@ -23,15 +23,15 @@
       },
       "versions": [
         {
-          "version": "1.4.2",
-          "publishTimestamp": 1797101855,
+          "version": "1.4.3",
+          "publishTimestamp": 1797220308,
           "engines": {
             "dsh": ">=0.2.2-rc.1 <0.3.0-0 || 0.3.0-rc.1"
           },
           "source": {
             "type": "git",
             "url": "https://github.com/fxz729/dsh-paper-workbench",
-            "commit": "5cabb21d5d3c3684bde0690b13836d8c451c9b74"
+            "commit": "f73d9da89e77673dbdf04f919dc1781259dc4dab"
           }
         }
       ]

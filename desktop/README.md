@@ -1,6 +1,6 @@
 # 独立阅读窗口 · Windows x64
 
-[安装工作台](../docs/install.md) · [设置与使用](../docs/configuration.md) · [下载 1.4.3 完整工具包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/DSH-Paper-Workbench-1.4.3-Windows.zip)
+[安装工作台](../docs/install.md) · [设置与使用](../docs/configuration.md) · [下载 1.4.4 完整工具包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.4/DSH-Paper-Workbench-1.4.4-Windows.zip)
 
 只想让 PDF 和本篇对话占满主窗口时，右击文献，选择 **专注阅读（应用内）** 即可。要把论文拖到另一块屏幕，同时保留主窗口聊天，才需要系统级独立窗口。
 
@@ -40,7 +40,7 @@
 2. 保存笔记，等后台任务结束，在 **应用 → 退出** 中彻底关闭 DSH。准备约 1.5 GB 额外磁盘空间，使用同一个 Windows 账户。
 3. 在解压目录双击 **Enable-Window.cmd**。找不到客户端时，把包含 `DeepSeek Harness.exe` 和 `resources` 的原版安装文件夹拖到这个命令文件上。
 4. 工具先检查原版是否匹配。核对新副本的完整路径，输入 `y` 并回车。磁盘上已有同名目录时会保留它，新副本目录增加 ` (2)`、` (3)` 等后缀。如已有可用的匹配副本，可输入 `n` 取消。
-5. 复制命令窗口显示的路径，打开其中的 **DeepSeek Harness.exe**。默认路径为 `%LOCALAPPDATA%\DSH Paper Window 1.4.3\DeepSeek Harness.exe`，以最后输出为准。可以手动为这份程序创建一个易于区分的桌面快捷方式。
+5. 复制命令窗口显示的路径，打开其中的 **DeepSeek Harness.exe**。默认路径为 `%LOCALAPPDATA%\DSH Paper Window 1.4.4\DeepSeek Harness.exe`，以最后输出为准。可以手动为这份程序创建一个易于区分的桌面快捷方式。
 6. 右击左侧文献库的一篇论文，选择 **在独立窗口打开**。将窗口拖到另一块屏幕，确认可以翻页、打开本篇对话并返回主窗口。要让以后单击文献直接弹出，请在 **工作台设置 → 阅读与对话 → 点击左侧文献时** 选择 **独立窗口**。
 
 按住 **Shift** 单击文献库或阅读器中的窗口图标，可临时使用应用内专注阅读。已有阅读窗口时会复用它。若要切换窗口类型，先保存并关闭现有阅读窗口。没有可用窗口接口时工作台使用专注阅读。
@@ -58,8 +58,15 @@
 
 | DSH Desktop · Windows x64 | 受支持的原版 app.asar SHA-256 |
 | --- | --- |
+| 0.3.0-rc.2 | `538cc0e286ab6b41e3e7f0c9e24452a536f066e81d82a06ba5378800060ce32c` |
 | 0.3.0-rc.1 | `a9d03513bcd6028132cb9e8061715a0ffb42267d027aff42a4a87f4d1b38ced1` |
 | 0.2.2-rc.5 | `83056cd15d2bd3d42c076362dfb07d2c4b920d579f1c374680dd34bbf2a2877d` |
+
+### 后续 0.3 版本
+
+从正在运行的原版进入设置，或手动选择官方客户端。0.3.0 后续 RC 和 0.3 系列稳定版将检查包名、窗口创建代码、预加载入口、模型菜单及归档内文件校验值。匹配时显示「接口匹配 · 仅副本」。这项检查无法验证发行方身份，也不能保证未经实测的版本一定可用。请仅使用从官方获取的客户端。若启动异常，退出副本后运行原版即可。
+
+未列出的构建不能就地启用。与上表版本号相同但哈希不同的安装也不会进入试用流程。若检测失败，专注阅读仍可在兼容宿主内使用。
 
 ## 只检查兼容性或自选输出位置
 
@@ -74,7 +81,7 @@ $node = Join-Path $desktop 'resources\runtime\primary-runtime\dependencies\node\
 `--check` 在内存中校验并计算预期哈希，不写入副本。需要手动创建时，先完全退出 DSH，确保目标父目录存在，最后一级目录尚未创建，且位于原安装目录以外。下面的命令会直接生成副本。
 
 ```powershell
-$outputDir = Join-Path $env:LOCALAPPDATA 'DSH Paper Window 1.4.3'
+$outputDir = Join-Path $env:LOCALAPPDATA 'DSH Paper Window 1.4.4'
 & $node .\create-preview.mjs $desktop $outputDir
 ```
 

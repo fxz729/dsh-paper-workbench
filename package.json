@@ -1,6 +1,6 @@
 {
   "name": "@fxz729/dsh-paper-workbench",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "DSH 文献工作台 · Zotero 联动、PDF 阅读与批注、按篇 AI 对话、会话隔离和多语言翻译",
   "icon": "lib/workbench.png",
   "license": "MIT",
@@ -19,7 +19,7 @@
   "homepage": "https://github.com/fxz729/dsh-paper-workbench#readme",
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || 0.3.0-rc.1"
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "main": "./dist/index.js",
   "exports": {
@@ -90,7 +90,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.1 || 0.2.2-rc.5 || 0.3.0-rc.1"
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

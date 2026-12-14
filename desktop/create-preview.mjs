@@ -6,7 +6,10 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 
-const supportedV3 = 'a9d03513bcd6028132cb9e8061715a0ffb42267d027aff42a4a87f4d1b38ced1';
+const supportedV3 = new Set([
+  '538cc0e286ab6b41e3e7f0c9e24452a536f066e81d82a06ba5378800060ce32c', // 0.3.0-rc.2
+  'a9d03513bcd6028132cb9e8061715a0ffb42267d027aff42a4a87f4d1b38ced1', // 0.3.0-rc.1
+]);
 const supportedV2 = '83056cd15d2bd3d42c076362dfb07d2c4b920d579f1c374680dd34bbf2a2877d';
 const exe = 'DeepSeek Harness.exe';
 const digest = data => createHash('sha256').update(data).digest('hex');
@@ -18,19 +21,44 @@ const adjacent = file=>fs.readFileSync(new URL(file,import.meta.url),'utf8').rep
 const shellFile='lib/main.js', preloadFile='lib/preload-app.cjs';
 const modelFile='dsh/node_modules/@deepseek-ai/dsh-client-ui-model-selection/lib/client.js';
 
-export const supportedArchiveHashes = Object.freeze([supportedV2, supportedV3]);
+export const supportedArchiveHashes = Object.freeze([supportedV2, ...supportedV3]);
 
 export function buildArchive(data, {inPlace = false} = {}) {
-  const hash=digest(data), v3=hash===supportedV3;
-  if(hash!==supportedV2&&!v3)throw Error('仅支持说明中列出的 Windows x64 0.2.2-rc.5 或 0.3.0-rc.1 原版。请用普通插件的专注阅读模式。');
-  const start=8+data.readUInt32LE(4);
-  const header=JSON.parse(data.toString('utf8',16,16+data.readUInt32LE(12)));
-  const entry=key=>key.split('/').reduce((dir,name)=>dir.files[name],header);
-  const read=key=>{
-    const file=entry(key),begin=start+Number(file.offset);
-    if(file.unpacked||!Number.isSafeInteger(begin))throw Error('不支持的客户端布局');
-    return data.toString('utf8',begin,begin+file.size);
+  const hash=digest(data), known=supportedArchiveHashes.includes(hash);
+  const v3=hash!==supportedV2;
+  const refuse=()=>{throw Error('客户端构建或窗口接口不匹配。请在原版使用专注阅读。');};
+  // Known versions must match their complete digest. A later 0.3 build can
+  // only be tried in a new copy. Never run any of the inspected code here.
+  if((inPlace&&!known)||data.length<16||data.readUInt32LE(0)!==4)refuse();
+  const start=8+data.readUInt32LE(4),length=data.readUInt32LE(12);
+  if(start>data.length||length>start-16||length>64*1024*1024)refuse();
+  const header=JSON.parse(data.toString('utf8',16,16+length));
+  const entry=key=>key.split('/').reduce((dir,name)=>dir?.files?.[name],header);
+  const bytesOf=file=>{
+    const begin=start+Number(file?.offset);
+    if(!file||file.unpacked||file.link||!Number.isSafeInteger(begin)||begin<start||
+      !Number.isSafeInteger(file.size)||file.size<0||begin+file.size>data.length)refuse();
+    return data.subarray(begin,begin+file.size);
   };
+  const read=key=>bytesOf(entry(key)).toString('utf8');
+  if(!known){
+    const pkg=JSON.parse(read('package.json'));
+    if(pkg.name!=='@deepseek-ai/dsh-desktop'||pkg.main!==shellFile||
+      !/^0\.3\.(?:0(?:-rc\.(?:[3-9]|[1-9]\d+))?|[1-9]\d*)$/.test(pkg.version))refuse();
+    const main=read(shellFile),anchor='function createWindow(preload, show = false, primary = false) {';
+    const pos=main.indexOf(anchor),end=main.indexOf('window.webContents.setWindowOpenHandler',pos);
+    // Fingerprint the main BrowserWindow constructor, including webPreferences.
+    if(pos<0||end<pos||pos!==main.lastIndexOf(anchor)||!main.includes('const SCHEME = "dsh-app";')||
+      digest(main.slice(pos,end))!=='f09b2d6f18c92a54fb6bff13ff8381ab585594a42fcfd32a810358af342cb2d6'||
+      main.includes('PAPER_WORKBENCH_IPC')||read(preloadFile).includes('__DSH_PAPER_WORKBENCH_WINDOW__'))refuse();
+    // ASAR checksums detect broken copies, not publisher identity.
+    const pending=[header];
+    while(pending.length){
+      const f=pending.pop();
+      if(f.files){for(const child of Object.values(f.files))pending.push(child);}
+      else if(!f.unpacked&&!f.link&&(f.integrity?.algorithm!=='SHA256'||digest(bytesOf(f))!==f.integrity.hash))refuse();
+    }
+  }
   let main=adjacent('./window-bridge.js')+'\n'+read(shellFile);
   let preload=read(preloadFile);
   let model=read(modelFile);
@@ -143,7 +171,7 @@ async function cli(){
   if(process.platform!=='win32'||process.arch!=='x64')throw Error('此可选工具仅支持 Windows x64。');
   const args=process.argv.slice(2),check=args.includes('--check'),[source,output]=args.filter(a=>a!=='--check');
   if(!source)throw Error('请提供 DSH 安装目录。');
-  const dest=output||join(process.env.LOCALAPPDATA,'DSH Paper Window 1.4.3');
+  const dest=output||join(process.env.LOCALAPPDATA,'DSH Paper Window 1.4.4');
   console.log('正在检查本机 DSH 安装文件…');
   const hash=prepare(source,dest,check);
   if(!check)console.log('副本已生成，请先完全退出其他 DSH，再打开\n'+join(dest,exe));

@@ -2,7 +2,7 @@
 
 在 DeepSeek Harness 里读论文、翻译全文、对照原文做批注。每篇论文都有独立的阅读进度和对话列表，打开另一篇再回来，可以接着上次的页码和问题继续读。
 
-[Windows 完整安装包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/DSH-Paper-Workbench-1.4.3-Windows.zip)　·　[npm](https://www.npmjs.com/package/@fxz729/dsh-paper-workbench)　·　[通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/fxz729-dsh-paper-workbench-1.4.3.tgz)　·　[安装指南](docs/install.md)　·　[使用手册](docs/usage.md)
+[Windows 完整安装包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.4/DSH-Paper-Workbench-1.4.4-Windows.zip)　·　[npm](https://www.npmjs.com/package/@fxz729/dsh-paper-workbench)　·　[通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.4/fxz729-dsh-paper-workbench-1.4.4.tgz)　·　[安装指南](docs/install.md)　·　[使用手册](docs/usage.md)
 
 ![英文原文与中文译本分屏阅读，逐行核对研究数据和表格](docs/images/parallel-reading.png)
 
@@ -35,7 +35,7 @@
 
 可以为同一篇论文分别建立「研究设计」「结果核对」「写作引用」等会话。切换文献时，工作台跟随文献切换会话列表。聊天正文由 DSH 保存。
 
-在 DSH 0.3.0-rc.1 上，可以为当前会话和新会话分别设置上下文范围。
+在 DSH 0.3.0-rc.1 和 rc.2 上，可以为当前会话和新会话分别设置上下文范围。
 
 | 模式 | 适用场景 |
 | --- | --- |
@@ -89,10 +89,10 @@
 在 DSH 的「插件 → 添加插件」中选择 npm 包安装，输入 `@fxz729/dsh-paper-workbench`。启用后，在左侧打开「文献工作台」。如果当前版本只支持安装地址，可粘贴以下链接。
 
 ```text
-https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/fxz729-dsh-paper-workbench-1.4.3.tgz
+https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.4/fxz729-dsh-paper-workbench-1.4.4.tgz
 ```
 
-Windows x64 用户也可解压完整安装包，退出 DSH 后运行 `Install.cmd`。测试过的桌面版本为 0.2.2-rc.5 和 0.3.0-rc.1。已有文献库或使用其他阅读插件时，先看[升级和冲突处理](docs/install.md)。
+Windows x64 用户也可解压完整安装包，退出 DSH 后运行 `Install.cmd`。测试过的桌面版本为 0.2.2-rc.5、0.3.0-rc.1 和 0.3.0-rc.2。已有文献库或使用其他阅读插件时，先看[升级和冲突处理](docs/install.md)。
 
 | 功能 | 需要准备 |
 | --- | --- |

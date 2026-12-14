@@ -64,7 +64,7 @@ function runRetained(cmd) {
   assert.equal(result.status,0,result.stderr||result.error?.message);
 }
 test('in-place and side-by-side builds reject unrecognized archives',()=>{
-  assert.equal(supportedArchiveHashes.length,2);
+  assert.equal(supportedArchiveHashes.length,3);
   for(const inPlace of [false,true])assert.throws(()=>buildArchive(Buffer.from(original),{inPlace}));
 });
 test('refuses modified clients, side-by-side copies, directory junctions and hardlinked archives', {skip:!win}, async t=>{
@@ -168,4 +168,29 @@ test('optional genuine archive round trip operates only on a copied fixture', {s
   runRetained(restoreCmd);
   assert.equal(sha(fs.readFileSync(f.archive)),before);
   assert.equal(sha(fs.readFileSync(source)),before);
+});
+
+test('rc.2 simulation of a later compatible build is copy-only and rejects damage', {skip:!process.env.DPR_REPAIR_TEST_DESKTOP}, t=>{
+  // Change the version in memory only. Never write or launch the synthetic build.
+  const data=fs.readFileSync(join(process.env.DPR_REPAIR_TEST_DESKTOP,'resources','app.asar'));
+  const start=8+data.readUInt32LE(4),length=data.readUInt32LE(12);
+  const header=JSON.parse(data.toString('utf8',16,16+length)),file=header.files['package.json'];
+  const bytes=data.subarray(start+Number(file.offset),start+Number(file.offset)+file.size);
+  if(JSON.parse(bytes).version!=='0.3.0-rc.2')return t.skip('requires 0.3.0-rc.2');
+  const change=version=>{
+    const i=bytes.indexOf(JSON.parse(bytes).version);
+    bytes.write(version,i);
+    file.integrity.hash=file.integrity.blocks[0]=sha(bytes);
+    const json=Buffer.from(JSON.stringify(header));
+    assert.equal(json.length,length);
+    json.copy(data,16);
+  };
+  change('0.3.0-rc.3');
+  assert.throws(()=>buildArchive(data,{inPlace:true}));
+  assert.ok(buildArchive(data).length>data.length);
+  change('0.4.0-rc.1');
+  assert.throws(()=>buildArchive(data));
+  change('0.3.0-rc.3');
+  data[start+Number(header.files.lib.files['main.js'].offset)]^=1;
+  assert.throws(()=>buildArchive(data));
 });

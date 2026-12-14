@@ -5,7 +5,7 @@
 ## 环境
 
 - Node.js `>=24.9.0`。
-- DeepSeek Harness Desktop `0.3.0-rc.1` 和 `0.2.2-rc.5`，用于实际宿主集成验证。
+- DeepSeek Harness Desktop `0.3.0-rc.2`、`0.3.0-rc.1` 和 `0.2.2-rc.5`，用于实际宿主集成验证。
 - npm 及锁文件指定的开发依赖。
 - 浏览器测试需要 Playwright 可启动的浏览器；按测试脚本要求准备后再运行。
 

@@ -10,7 +10,7 @@ export async function checkPackage(){
  for(const file of [pkg.main,pkg.exports['./client'],pkg.dsh.bundle.patch,'reader/index.html','reader/batch.html','reader/paper-details.html','reader/vendor/pdf.min.mjs','reader/vendor/pdf.worker.min.mjs','reader/vendor/annotation-guard.js','reader/vendor/reader-ux.js','LICENSE','THIRD_PARTY_NOTICES.md','licenses/pdfjs-LICENSE'])await access(join(root,file));
  let registration;vm.runInNewContext(await readFile(join(root,pkg.exports['./client']),'utf8'),{window:{__ModuleLoader__:{load(value){registration=value;}}}});assert.equal(registration.id,pkg.name);
  assert.ok((await readFile(join(root,pkg.dsh.bundle.patch),'utf8')).includes(`name: '${pkg.name}'`));
- assert.equal(pkg.engines.dsh,'>=0.2.2-rc.1 <0.3.0-0 || 0.3.0-rc.1');
+ assert.equal(pkg.engines.dsh,'>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0');
  const npm=process.env.npm_execpath;
  if(!npm||!npm.endsWith('.js'))throw Error('Run through npm run check:package or npm run pack:release');
  const result=spawnSync(process.execPath,[npm,'pack','--dry-run','--json','--ignore-scripts'],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024,timeout:60000});

@@ -216,7 +216,7 @@ html.settings-embed body{padding:0;display:block;background:var(--panel)}
     <div class="w-line"><button type="button" id="w-inspect">检查原版和备份</button><button type="button" id="w-install" hidden>备份并就地启用</button><button type="button" id="w-restore" hidden>还原原版</button></div>
     <p id="w-report" role="status"></p>
   </details>
-  <p class="hint">支持 Windows x64 的 0.3.0-rc.1、0.2.2-rc.5 指定构建。只用单屏时可直接使用「专注阅读」。原版和窗口版共用配置，请勿同时运行。</p>
+  <p class="hint">已验证 Windows x64 的 0.3.0-rc.2、0.3.0-rc.1、0.2.2-rc.5 指定构建。后续 0.3 版通过接口检查后可试用独立副本。只用单屏时可直接使用「专注阅读」。原版和窗口版共用配置，请勿同时运行。</p>
 </section>
 <section data-dpr-settings-section="context" id="context-panel" hidden>
 <h3 data-dpr-settings-dialog-focus tabindex="-1">会话隔离</h3>
@@ -1492,19 +1492,19 @@ const endpointDialog=$('endpoint-dialog');
    const pending=winInfo.state==='running'
    for(const button of $('w-setup').querySelectorAll('button'))button.disabled=winBusy||pending
    $('w-link').disabled=winBusy||pending
-   $('w-create').disabled=winBusy||pending||winSource?.state!=='original'||winInfo.state==='ready'
+   $('w-create').disabled=winBusy||pending||!['original','compatible'].includes(winSource?.state)||winInfo.state==='ready'
    $('w-create').textContent=pending?'正在创建…':winInfo.state==='ready'?'窗口版已就绪':'一键创建窗口版'
  }
  function showWinSource(info){
    winSource=info
    winSelection=info.selectionId
-   const ok=info.state==='original',installed=info.state==='installed'
+   const compatible=info.state==='compatible',ok=info.state==='original',installed=info.state==='installed'
    const path=info.desktop?info.desktop+'\\DeepSeek Harness.exe':''
    $('w-source').value=path
    $('w-source').title=path
-   $('w-validation').textContent=ok?(info.source==='manual'?'手动选择 · 已校验':'自动识别 · 已校验'):installed?'原版已就地启用':'需要选择'
+   $('w-validation').textContent=compatible?'接口匹配 · 仅副本':ok?(info.source==='manual'?'手动选择 · 已校验':'自动识别 · 已校验'):installed?'原版已就地启用':'需要选择'
    $('w-validation').dataset.ok=String(ok||installed)
-   $('w-source-status').textContent=ok?'':installed?'请从高级选项还原原版后再创建副本，或选择另一份未修改的原版。':(info.message||'未找到匹配的原版。')+' 请点「选择客户端」，选中原版 DeepSeek Harness.exe。'
+   $('w-source-status').textContent=compatible?info.message:ok?'':installed?'请从高级选项还原原版后再创建副本，或选择另一份未修改的原版。':(info.message||'未找到匹配的原版。')+' 请点「选择客户端」，选中原版 DeepSeek Harness.exe。'
    $('w-install').hidden=!ok
    $('w-restore').hidden=!installed
    $('w-report').textContent=[info.message,info.desktop,info.backupPath&&'备份位置　'+info.backupPath,info.restoreCmd&&'还原工具　'+info.restoreCmd].filter(Boolean).join('\n')
@@ -1559,7 +1559,7 @@ const endpointDialog=$('endpoint-dialog');
    const inspect=['inspect','source-choose','auto'].includes(op)
    const log=$(inspect?'w-source-status':['install','restore'].includes(op)?'w-report':'w-status')
    try{
-     const confirm={create:'使用 '+$('w-source').value+'，在 '+$('w-root').value+' 下创建窗口版。'+($('w-link').checked?'同时创建桌面快捷方式。':'')+'原版和当前窗口保持不变，继续吗？',
+     const confirm={create:(winSource?.state==='compatible'?'该版本仅通过接口检查，尚未实机验证。':'')+'使用 '+$('w-source').value+'，在 '+$('w-root').value+' 下创建窗口版。'+($('w-link').checked?'同时创建桌面快捷方式。':'')+'原版和当前窗口保持不变，继续吗？',
        install:'将打开维护窗口，目标是 '+$('w-source').value+'。再次确认并退出 DSH 后才会备份并替换原版应用归档。继续吗？',
        restore:'将打开还原窗口，目标是 '+$('w-source').value+'。请保存工作并退出 DSH，确认后恢复匹配的备份。继续吗？'}
      if(confirm[op]&&!await approve(confirm[op]))return

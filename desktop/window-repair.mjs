@@ -20,7 +20,7 @@ const changed='客户端已更新或文件发生变化，已停止。请使用�
 const denied='没有写入权限或文件正在使用。请退出 DSH 后重试，或改用独立副本。工具不会自动提权。';
 const invalidBackup='还原资料缺失、版本不一致或校验失败。未覆盖现有文件，请核对原还原入口或重新安装官方客户端。';
 const unsafe='路径包含链接、重定向或非普通文件，已停止。请选择本机原版安装目录。';
-const unsupported='仅支持经过校验的 Windows x64 原版 DSH 0.3.0-rc.1 或 0.2.2-rc.5。';
+const unsupported='仅支持经过校验的 Windows x64 原版 DSH 0.3.0-rc.2、0.3.0-rc.1 或 0.2.2-rc.5。';
 function check(test,message){if(!test)throw Error(message);}
 function message(e){return ['EACCES','EPERM','EBUSY','EROFS'].includes(e.code)?denied:
   e.code==='ENOSPC'?'剩余空间不足，请清理磁盘空间后再试。':e.code?'文件访问失败，请检查原版目录和磁盘权限。':e.message;}

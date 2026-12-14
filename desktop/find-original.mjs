@@ -132,6 +132,15 @@ export async function findOriginal(activeDesktop,explicitFolder='') {
         return empty('unsupported','所选目录是独立窗口副本，请选择原版安装目录。');
       const info=await inspectWindowRepair(desktop);
       if(info.state==='original'||info.state==='installed')return {...info,source,desktop};
+      // Only probe the current application or one explicitly selected by the user.
+      if(['active','manual'].includes(source)&&info.archiveHash&&['unsupported','changed'].includes(info.state)){
+        try {
+          const {buildArchive}=await import('./create-preview.mjs');
+          buildArchive(fs.readFileSync(join(desktop,'resources','app.asar')));
+          return {state:'compatible',desktop,source,archiveHash:info.archiveHash,
+            message:'窗口接口匹配，尚未实机验证。仅允许从可信的官方安装创建独立副本，保留原版。'};
+        }catch{ /* incompatible or damaged */ }
+      }
       return {...info,state:'unsupported',repairState:info.state,desktop:''};
     }catch{return empty('unsupported','无法校验原版，请核对文件和读取权限。');}
   };

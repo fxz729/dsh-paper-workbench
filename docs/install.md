@@ -1,15 +1,15 @@
-# 安装与升级 · 1.4.3
+# 安装与升级 · 1.4.4
 
 [返回首页](../README.md) · [功能与费用](configuration.md) · [数据迁移](storage.md) · [独立窗口](../desktop/README.md)
 
-**Windows x64 用户推荐下载 [1.4.3 完整安装包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/DSH-Paper-Workbench-1.4.3-Windows.zip)。** 已安装 DeepSeek Harness Desktop 的用户通常只需解压、运行一次安装程序，再导入 PDF。无需安装 Git、单独的 Node.js 或编译客户端。
+**Windows x64 用户推荐下载 [1.4.4 完整安装包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.4/DSH-Paper-Workbench-1.4.4-Windows.zip)。** 已安装 DeepSeek Harness Desktop 的用户通常只需解压、运行一次安装程序，再导入 PDF。无需安装 Git、单独的 Node.js 或编译客户端。
 
 ## 先选要用的功能
 
 | 我要做什么 | 需要准备什么 |
 | --- | --- |
 | 建专题、阅读、查找、书签、复制选文、摘录、专注阅读 | 安装工作台即可。文字选取和查找需要 PDF 自带可用文本层。 |
-| 每篇文献单独聊天，选中原文向模型提问 | 先在 DSH 普通会话验证自己的模型。建议使用 DSH Desktop 0.3.0-rc.1 以便设置会话隔离。 |
+| 每篇文献单独聊天，选中原文向模型提问 | 先在 DSH 普通会话验证自己的模型。建议使用 DSH Desktop 0.3.0-rc.2 以便设置会话隔离。 |
 | 高亮、便笺、画笔和图形 | 展开笔记工具即可使用。批注保存在库中，重开继续。 |
 | 导出带批注的 PDF 副本 | 从「翻译与解析 → PDF 解析」准备导出引擎。 |
 | 整篇翻译 | 准备 PDF 引擎并配置翻译服务。选段翻译、摘要和书目生成也使用模型端点。 |
@@ -17,13 +17,15 @@
 | 从 Zotero 导入、写入和同步 | 另装 Zotero 桌面版，在其高级设置中允许本机通信。见 [Zotero 联动](zotero.md)。 |
 | 使用 Prime Memory 等扩展 | 按需单独安装兼容的扩展。见 [会话隔离和记忆](configuration.md#会话隔离)。 |
 
-插件使用宿主内置的 Node.js 24.9 或更高版本。Windows 窗口工具支持两种经过文件校验的原版构建，分别为 0.3.0-rc.1 和 0.2.2-rc.5。旧客户端的功能取决于其提供的接口，特别是对话模式和会话隔离。该 ZIP 包含插件、Windows 配套工具和图文指南。DSH 客户端、模型额度、第三方插件和可选 Python 环境均需另行准备。
+**客户端升级后**　普通阅读、专注阅读、批注和翻译无需改动客户端。插件声明支持从 0.3.0-rc.1 开始的 0.3 系列，具体功能取决于宿主接口。新构建若暂不支持独立窗口，可在原版继续使用专注阅读。请勿用旧窗口版覆盖新版。升级后打开「工作台设置 → 独立窗口」，从新版原版重新创建副本。
+
+插件使用宿主内置的 Node.js 24.9 或更高版本。Windows 窗口工具支持三种经过文件校验的原版构建，分别为 0.3.0-rc.2、0.3.0-rc.1 和 0.2.2-rc.5。后续 0.3.0 RC 和 0.3 系列稳定版可在通过接口检查后试用独立副本，详见[兼容性检查](../desktop/README.md#兼容性检查)。旧客户端的功能取决于其提供的接口，特别是对话模式和会话隔离。该 ZIP 包含插件、Windows 配套工具和图文指南。DSH 客户端、模型额度、第三方插件和可选 Python 环境均需另行准备。
 
 ## Windows 首次安装
 
 1. 启动一次 **DeepSeek Harness Desktop**，等主界面加载完。若已经安装上游 `@ggboy123/dsh-paper-reader`，先备份数据，移除这个冲突插件，保留文献与配置。安装器会检查桌面配置中的依赖，单纯停用上游插件仍可能被拦截。
 2. 在 **应用 → 退出** 中完全退出客户端及独立窗口副本。窗口右上角的关闭按钮可能只会把应用收进托盘。
-3. 将 [Windows ZIP](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/DSH-Paper-Workbench-1.4.3-Windows.zip) **全部解压**到短路径，打开解压后的文件夹。应能同时看到 `Install.cmd`、`tools`、`release-manifest.json` 和 `.tgz`。保留文件相对位置，里面的 `.tgz` 无需解压。
+3. 将 [Windows ZIP](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.4/DSH-Paper-Workbench-1.4.4-Windows.zip) **全部解压**到短路径，打开解压后的文件夹。应能同时看到 `Install.cmd`、`tools`、`release-manifest.json` 和 `.tgz`。保留文件相对位置，里面的 `.tgz` 无需解压。
 4. 双击 **Install.cmd**。核对显示的 DSH 安装目录、桌面配置目录和工作台版本。输入 `y`，按回车。找不到客户端时，在资源管理器中将包含 `DeepSeek Harness.exe` 和 `resources` 的**原版安装文件夹**拖到 `Install.cmd` 上。不要拖安装程序或桌面快捷方式。
 5. 等待出现“安装完成”。首次安装通常需要联网下载 npm 依赖。工具用 DSH 自带的桌面命令安装，校验安装包、插件版本、文件清单及主要依赖位置。安装包会保存在 DSH 主目录的 `packages/paper-workbench` 中，请保留这份文件。
 6. 打开 DSH，在 **插件 → 已安装** 确认文献工作台已启用。点左侧 **文献工作台**，新建专题并导入一份可公开的 PDF。
@@ -59,17 +61,17 @@
 
 ### 从 npm 安装
 
-打开 DSH 的「插件 → 添加插件」，若支持 npm 包名，请输入 `@fxz729/dsh-paper-workbench`，核对版本后启用。需要固定版本时使用 `@fxz729/dsh-paper-workbench@1.4.3`。在普通项目目录运行 npm install 只会把依赖装进那个项目。
+打开 DSH 的「插件 → 添加插件」，若支持 npm 包名，请输入 `@fxz729/dsh-paper-workbench`，核对版本后启用。需要固定版本时使用 `@fxz729/dsh-paper-workbench@1.4.4`。在普通项目目录运行 npm install 只会把依赖装进那个项目。
 
 ### 插件页
 
 打开 DSH **插件 → 添加插件**，在接受包地址的入口粘贴以下发行链接，确认包名为 `@fxz729/dsh-paper-workbench`，安装并启用。
 
 ```text
-https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/fxz729-dsh-paper-workbench-1.4.3.tgz
+https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.4/fxz729-dsh-paper-workbench-1.4.4.tgz
 ```
 
-也可下载 [1.4.3 通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/fxz729-dsh-paper-workbench-1.4.3.tgz)，存放在长期保留的目录。支持选择本地包的版本可直接选取该文件，接受包说明符的版本可以填写 `file:C:/DSH-Plugins/fxz729-dsh-paper-workbench-1.4.3.tgz`。完成后从应用菜单退出并重新打开 DSH。若当前插件页不接受此类型的地址，可改用 Windows 安装器或桌面命令。
+也可下载 [1.4.4 通用插件包](https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.4/fxz729-dsh-paper-workbench-1.4.4.tgz)，存放在长期保留的目录。支持选择本地包的版本可直接选取该文件，接受包说明符的版本可以填写 `file:C:/DSH-Plugins/fxz729-dsh-paper-workbench-1.4.4.tgz`。完成后从应用菜单退出并重新打开 DSH。若当前插件页不接受此类型的地址，可改用 Windows 安装器或桌面命令。
 
 ### Windows 桌面命令
 
@@ -77,7 +79,7 @@ https://github.com/fxz729/dsh-paper-workbench/releases/download/v1.4.3/fxz729-ds
 
 ```powershell
 $desktop = 'C:\Program Files\DeepSeek Harness'
-$package = 'C:\DSH-Plugins\fxz729-dsh-paper-workbench-1.4.3.tgz'
+$package = 'C:\DSH-Plugins\fxz729-dsh-paper-workbench-1.4.4.tgz'
 $cli = Join-Path $desktop 'resources\runtime\cli\bin\dsh.cmd'
 if (!(Test-Path -LiteralPath $cli -PathType Leaf)) { throw '找不到 DSH Desktop 的命令文件' }
 if (!(Test-Path -LiteralPath $package -PathType Leaf)) { throw '找不到插件安装包' }
@@ -103,7 +105,7 @@ npm run smoke:install
 - **从早期版本升级**　部分 1.0.0 安装把翻译端点保存在 `DSH_HOME` 下的 `.dsh-paper-reader/translate.json`。新版默认读取当前文献目录里的 `.dsh-paper-reader/translate.json`。若升级后显示未配置，请保留旧文件，在 **工作台设置 → 翻译与解析** 中核对模型和地址，按需重新填写密钥。请勿把包含密钥的配置文件贴到问题反馈中。
 - **升级 DSH**　如用过就地启用，先还原原版。再使用原版安装程序。确认新版支持工作台及其他已启用的插件，再用更新后的原版重新校验并生成窗口副本。旧副本仍带旧版运行时，避免让两个宿主同时访问同一配置。
 - **返回原版**　完全退出独立窗口副本，启动原安装目录里的 DSH。若还需恢复旧版插件，先保留当前数据和配置，再核对旧版插件与数据格式是否兼容。不要直接覆盖新库。
-- **下载校验**　从 [发行页](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.4.3) 获取 `SHA256SUMS`。需要手动校验时，在下载目录的 PowerShell 中运行 `Get-FileHash -Algorithm SHA256 -LiteralPath '.\DSH-Paper-Workbench-1.4.3-Windows.zip'`，与清单中同名文件的哈希逐字比对。
+- **下载校验**　从 [发行页](https://github.com/fxz729/dsh-paper-workbench/releases/tag/v1.4.4) 获取 `SHA256SUMS`。需要手动校验时，在下载目录的 PowerShell 中运行 `Get-FileHash -Algorithm SHA256 -LiteralPath '.\DSH-Paper-Workbench-1.4.4-Windows.zip'`，与清单中同名文件的哈希逐字比对。
 
 ## 卸载工作台
 

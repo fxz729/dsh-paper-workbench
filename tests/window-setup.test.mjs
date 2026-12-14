@@ -77,3 +77,19 @@ test('failed helper is retryable and no private exception is exposed',async()=>{
  assert.ok(!JSON.stringify(setup.snapshot()).includes('private'))
  assert.equal((await setup.command({op:'create',confirmed:true,selectionId})).state,'running')
 })
+
+test('a matching later host only offers a side copy and rechecks its identity',async()=>{
+ let info={...original,state:'compatible'},calls=0
+ const setup=windowSetup({state:'available',discover:async()=>info,
+   invoke:async()=>{calls++;return {state:'ready'}},open:async()=>assert.fail('no original changes')})
+ const {selectionId}=await setup.command({op:'inspect'})
+ const opts={confirmed:true,selectionId}
+ await assert.rejects(setup.command({op:'install',...opts}))
+ await assert.rejects(setup.command({op:'restore',...opts}))
+ info={...info,archiveHash:'456'}
+ await assert.rejects(setup.command({op:'create',...opts}))
+ assert.equal(calls,0)
+ const result=await setup.command({op:'inspect'})
+ await setup.command({op:'create',confirmed:true,selectionId:result.selectionId})
+ assert.equal(calls,1)
+})

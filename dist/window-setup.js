@@ -91,7 +91,7 @@ export function windowSetup({state=detect(),invoke=run,choose=chooseDataDirector
     }
     function start(shortcut){
         if(status.state==='ready')return snapshot()
-        if(source?.state!=='original'||!source.desktop)fail('请先选择并校验支持的原版客户端。')
+        if(!['original','compatible'].includes(source?.state)||!source.desktop)fail('请先选择并校验支持的原版客户端。')
         status={state:'running',startedAt:Date.now()}
         invoke(shortcut?'create-shortcut':'create',parent,source.desktop).then(result=>{
             status=result?.state==='ready'||result?.state==='failed'?result:unavailable()
@@ -135,7 +135,14 @@ export function windowSetup({state=detect(),invoke=run,choose=chooseDataDirector
                 if(op!=='inspect'){selectionId=randomUUID();status={state};source=null}
                 return await identify(manual)
             }
-            if(op==='create')return start(params.shortcut===true)
+            if(op==='create'){
+                if(source.state==='compatible'){
+                    const verify=await discover(source.desktop)
+                    if(verify.state!==source.state||verify.desktop!==source.desktop||verify.archiveHash!==source.archiveHash)
+                        fail('客户端已变化，请重新检测后再创建副本。')
+                }
+                return start(params.shortcut===true)
+            }
             if(op==='install'||op==='restore'){
                 if(!source.desktop||source.state!==(op==='install'?'original':'installed'))fail('当前状态不适合该操作，请重新检查原版。')
                 const verify=await discover(source.desktop)

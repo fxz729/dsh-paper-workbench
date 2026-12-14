@@ -86,7 +86,7 @@ async function main(){
   if(action==='window'){
     check(process.arch==='x64'&&process.env.LOCALAPPDATA,'独立窗口需要 Windows x64 和可用的本地应用目录。');
     const base=join(process.env.LOCALAPPDATA,'DSH Paper Window '+manifest.version);
-    console.log('仅使用匹配的 Windows x64 原版在本机创建非官方副本。请先从应用菜单退出所有 DSH 窗口。');
+    console.log('请只使用可信的 Windows x64 官方原版。后续 0.3 版仅检查接口，未逐版实测。请先从应用菜单退出所有 DSH 窗口。');
     const expected=prepare(desktop,base,true);
     let out=base;
     // A host upgrade or an interrupted copy must not overwrite the old folder.

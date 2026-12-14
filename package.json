@@ -1,6 +1,6 @@
 {
   "name": "@fxz729/dsh-paper-workbench",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "DSH 文献工作台 · Zotero 联动、PDF 阅读与批注、按篇 AI 对话、会话隔离和多语言翻译",
   "icon": "lib/workbench.png",
   "license": "MIT",

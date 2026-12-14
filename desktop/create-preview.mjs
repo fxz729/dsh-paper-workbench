@@ -143,7 +143,7 @@ async function cli(){
   if(process.platform!=='win32'||process.arch!=='x64')throw Error('此可选工具仅支持 Windows x64。');
   const args=process.argv.slice(2),check=args.includes('--check'),[source,output]=args.filter(a=>a!=='--check');
   if(!source)throw Error('请提供 DSH 安装目录。');
-  const dest=output||join(process.env.LOCALAPPDATA,'DSH Paper Window 1.4.2');
+  const dest=output||join(process.env.LOCALAPPDATA,'DSH Paper Window 1.4.3');
   console.log('正在检查本机 DSH 安装文件…');
   const hash=prepare(source,dest,check);
   if(!check)console.log('副本已生成，请先完全退出其他 DSH，再打开\n'+join(dest,exe));

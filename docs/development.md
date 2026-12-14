@@ -112,6 +112,10 @@ node --test tests/batch-identity.test.mjs tests/details-ui.test.mjs
 6. 更新变更记录与发布验证记录；对外状态按实际上传／发布结果填写。
 
 
+## 发布
+
+[正式发行包、npm 自动发布与市场维护](../marketplace/SUBMISSION.md)
+
 ## 市场索引
 
 发布代码的完整提交生成后，执行 `node scripts/make-market-index.mjs <40位代码提交>`。检查 `marketplace/index.json` 中的版本、图标与 Git 来源，再单独提交索引。已安装 DSH npm 开发环境时，`node scripts/inspect-index-sdk.mjs <宿主的package.json绝对路径>` 可用其格式解析器验证。GitHub Release 还需运行 `python scripts/package-windows.py` 生成 Windows 安装包，并在独立桌面配置中验证升级。根目录的 screenshots.json 只列社区市场的八张图。

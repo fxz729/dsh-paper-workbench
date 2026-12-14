@@ -1,0 +1,120 @@
+name: Publish npm and market index
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing public release tag (vX.Y.Z)
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: paper-workbench-stable
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'fxz729/dsh-paper-workbench' && !github.event.release.prerelease && (github.event_name == 'release' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_REPO: fxz729/dsh-paper-workbench
+      PKG: '@fxz729/dsh-paper-workbench'
+    outputs:
+      commit: ${{ steps.verify.outputs.commit }}
+    steps:
+      - name: Only process the latest public stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = "$TAG"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Verify the tagged source and recreate the package
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          test "v$(node -p "require('./package.json').version")" = "$TAG"
+          npm install -g npm@11.20.0 --ignore-scripts --registry=https://registry.npmjs.org/
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          git diff --exit-code -- dist
+          npm run check:public
+          npm run pack:release
+      - name: Verify the exact GitHub release asset
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILE="fxz729-dsh-paper-workbench-${TAG#v}.tgz"
+          gh release download "$TAG" -p "$FILE" -D "$RUNNER_TEMP"
+          python3 scripts/verify-release.py "$TAG" "$RUNNER_TEMP/$FILE" "release/$FILE"
+          npm run smoke:install -- "$RUNNER_TEMP/$FILE"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "TARBALL=$RUNNER_TEMP/$FILE" >> "$GITHUB_ENV"
+      - name: Publish using npm trusted publishing and verify registry integrity
+        run: |
+          set -euo pipefail
+          registry="https://registry.npmjs.org/@fxz729%2fdsh-paper-workbench"
+          digest="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | openssl base64 -A)"
+          curl -fsS --retry 3 "$registry" -o "$RUNNER_TEMP/meta.json"
+          current=$(jq -r '."dist-tags".latest' "$RUNNER_TEMP/meta.json")
+          if [[ "$current" != "${TAG#v}" ]]; then
+            test "$(printf '%s\n' "$current" "${TAG#v}" | sort -V | tail -1)" = "${TAG#v}"
+          fi
+          if ! jq -e --arg v "${TAG#v}" '.versions[$v]' "$RUNNER_TEMP/meta.json" >/dev/null; then
+            npm publish "$TARBALL" --registry=https://registry.npmjs.org/ --ignore-scripts --access public --tag latest --provenance
+          fi
+          for i in {1..40}; do
+            if curl -fsS --max-time 12 "$registry" | jq -e --arg v "${TAG#v}" --arg hash "$digest" '."dist-tags".latest == $v and .versions[$v].dist.integrity == $hash' >/dev/null; then
+              echo "$PKG $TAG verified" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Registry version or integrity mismatch" >&2
+          exit 1
+  market-index:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      COMMIT: ${{ needs.publish.outputs.commit }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Refresh this repository's DSH index
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "v$(node -p "require('./package.json').version")" = "$TAG"
+          node scripts/make-market-index.mjs "$COMMIT"
+      - name: Publish only the index if it changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=marketplace/index.json
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = "$TAG"
+          if ! git diff --quiet -- "$file"; then
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$file" -f branch=main \
+              -f message="Update DSH index for $TAG" -f sha="$(git rev-parse HEAD:$file)" \
+              -f content="$(base64 -w0 "$file")" --silent
+          fi
+          echo "Published index for $TAG. Community catalog refreshes depend on their own schedules." >> "$GITHUB_STEP_SUMMARY"

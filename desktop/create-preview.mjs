@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 
+const supportedV4 = 'b641e38981f3dd26b1bc872d364df14f9958c06f31cde0dd9c8165cdb5108b29'; // Windows x64 0.4.0-rc.1
 const supportedV3 = new Set([
   '538cc0e286ab6b41e3e7f0c9e24452a536f066e81d82a06ba5378800060ce32c', // 0.3.0-rc.2
   'a9d03513bcd6028132cb9e8061715a0ffb42267d027aff42a4a87f4d1b38ced1', // 0.3.0-rc.1
@@ -21,7 +22,7 @@ const adjacent = file=>fs.readFileSync(new URL(file,import.meta.url),'utf8').rep
 const shellFile='lib/main.js', preloadFile='lib/preload-app.cjs';
 const modelFile='dsh/node_modules/@deepseek-ai/dsh-client-ui-model-selection/lib/client.js';
 
-export const supportedArchiveHashes = Object.freeze([supportedV2, ...supportedV3]);
+export const supportedArchiveHashes = Object.freeze([supportedV2, ...supportedV3, supportedV4]);
 
 export function buildArchive(data, {inPlace = false} = {}) {
   const hash=digest(data), known=supportedArchiveHashes.includes(hash);
@@ -63,7 +64,11 @@ export function buildArchive(data, {inPlace = false} = {}) {
   let preload=read(preloadFile);
   let model=read(modelFile);
   // Keep the native application as the sole owner of the dsh: protocol.
-  if (!inPlace) main=replaceOne(main,'if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === "1") app.setAsDefaultProtocolClient("dsh");','');
+  if (!inPlace) {
+    // In 0.4 the protocol registration is the else branch of Linux AppImage setup.
+    const registration='if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === "1") app.setAsDefaultProtocolClient("dsh");';
+    main=replaceOne(main,hash===supportedV4?'else '+registration:registration,'');
+  }
   main=replaceOne(main,"window.webContents.setWindowOpenHandler(({ url }) => {\n\t\tif ([\"http:\", \"https:\"].includes(new URL(url).protocol)) shell.openExternal(url);\n\t\treturn { action: \"deny\" };\n\t});",`window.webContents.setWindowOpenHandler(request => {
     if (isPaperWorkbenchPopup(request, primary)) {
       const expires = paperWorkbenchPermits.get(window);
@@ -171,7 +176,7 @@ async function cli(){
   if(process.platform!=='win32'||process.arch!=='x64')throw Error('此可选工具仅支持 Windows x64。');
   const args=process.argv.slice(2),check=args.includes('--check'),[source,output]=args.filter(a=>a!=='--check');
   if(!source)throw Error('请提供 DSH 安装目录。');
-  const dest=output||join(process.env.LOCALAPPDATA,'DSH Paper Window 1.4.4');
+  const dest=output||join(process.env.LOCALAPPDATA,'DSH Paper Window 1.4.5');
   console.log('正在检查本机 DSH 安装文件…');
   const hash=prepare(source,dest,check);
   if(!check)console.log('副本已生成，请先完全退出其他 DSH，再打开\n'+join(dest,exe));

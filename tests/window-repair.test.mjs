@@ -64,7 +64,8 @@ function runRetained(cmd) {
   assert.equal(result.status,0,result.stderr||result.error?.message);
 }
 test('in-place and side-by-side builds reject unrecognized archives',()=>{
-  assert.equal(supportedArchiveHashes.length,3);
+  assert.equal(supportedArchiveHashes.length,4);
+  assert.ok(supportedArchiveHashes.includes('b641e38981f3dd26b1bc872d364df14f9958c06f31cde0dd9c8165cdb5108b29'));
   for(const inPlace of [false,true])assert.throws(()=>buildArchive(Buffer.from(original),{inPlace}));
 });
 test('refuses modified clients, side-by-side copies, directory junctions and hardlinked archives', {skip:!win}, async t=>{
